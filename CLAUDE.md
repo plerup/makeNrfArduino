@@ -1,0 +1,49 @@
+# makeNrfArduino
+
+Makefile based build, flash and debug environment for Arduino sketches on nRF52, on top of the Adafruit nRF52 Arduino BSP. See `README.md` for usage. It is a sibling of easy_nrf52 (Nordic SDK) and follows its concepts and command names; tools taken from there say "Derived from easy_nrf52" in the header.
+
+## Layout
+
+- `makeNrfArduino.mk` is the whole build system. `install` creates the installation and `setup.mk` (not in git).
+- `tools/` holds helper scripts, all Python. Use the Python environment of the installation, which the makefile puts first in `PATH`.
+- `examples/<name>/<name>.ino` are selected with `DEMO=<name>`; `DEMO=1` is `ble_uart`. Settings for an example go in its `config.mk`.
+- `variants/<board>/` adds boards which are not in the BSP. `config.mk` there sets chip, softdevice, linker script and USB identity.
+
+## Verifying a change
+
+There is no test suite. After a change to the makefile, build at least:
+
+```bash
+for b in pca10056 feather_nrf52832 xiao_nrf52840_sense; do anrfmake DEMO=1 BOARD=$b rebuild; done
+```
+
+These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with another application start address. For changes to examples, build all of them for the same boards. Flash and monitor targets can only be verified on hardware; say so when it has not been done.
+
+## Makefile traps
+
+- Every command target must be listed in `.PHONY`. The source search path (`VPATH`) contains BSP directories with names like `flash`, and make then silently does nothing.
+- `GCC_ROOT` must stay unexported. GCC reads that environment variable itself and fails with "cannot execute cc1".
+- Variables given on the command line are forwarded to sub-makes via `CMD_DEFINES`, and are part of the saved build state which triggers a full rebuild. Add variables which do not affect the build result to the filter in the state handling.
+- Recipes are tab indented and some conditional blocks mix tabs and spaces. Keep the existing indentation of a line when editing it.
+- Board `config.mk` files are included before the chip specific defaults, so defaults there must use `?=`.
+
+## BSP facts
+
+- `CFG_LOGGER`: 0 is `Serial`, 1 is `Serial1`, 2 is RTT. nRF52832 has no `Serial1`.
+- The BSP contains several softdevice API versions. Never add them with a wildcard, use `SD_VERSION`.
+- `Adafruit_TinyUSB.h` is included by SPI and Wire also for boards without USB, so its include path is always needed.
+- `BLEUart` truncates writes longer than the maximum MTU payload unless `Bluefruit.configPrphBandwidth(BANDWIDTH_MAX)` is called before `Bluefruit.begin()`.
+- Long range (coded PHY) scanning does not work with the Bluefruit scanner.
+- Bootloader modes: the 1200 baud touch gives serial DFU only, without the UF2 drive. The drive needs a double reset or `enterUf2Dfu()`. Bluetooth DFU is the legacy Nordic protocol, and the bootloader advertises with the device address plus one.
+
+## Working with hardware
+
+- Before a board is erased or reflashed via SWD, save its content with `dump_flash` unless the user has said that it is not needed. Restore with `erase_flash` followed by `flash_file`.
+- With more than one board on USB, always give `UPLOAD_PORT=/dev/serial/by-id/...`. The default is the most recently connected port.
+- Do not run `install` with default paths as a test. Use `--use_defaults --root=<dir> --bin_dir=<dir>` with scratch directories; the default replaces the user's installation and commands.
+
+## Conventions
+
+- New tools: Python, executable, header with "This file is part of makeNrfArduino".
+- Keep `help` in the makefile and `README.md` in step with new targets and parameters.
+- The version is the git tag (`git describe`), which ends up in the build information of every sketch.
