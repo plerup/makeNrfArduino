@@ -1,0 +1,5 @@
+setup.mk
+.vscode/
+__pycache__/
+*.hex
+!variants/**/*.hex

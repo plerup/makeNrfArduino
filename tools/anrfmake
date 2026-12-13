@@ -1,0 +1,2 @@
+#!/bin/sh
+make -f "$(realpath "$(dirname "$(realpath "$0")")/..")/makeNrfArduino.mk" "$@"

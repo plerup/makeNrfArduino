@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+#====================================================================================
+# vscode.py
+#
+# Generates Visual Studio Code properties, task and launch config files
+# based on compile command line content and then starts VS Code.
+# Existing configurations with other names are kept.
+#
+# Usage: vscode.py [options] -- compiler_path compiler_flags...
+#
+# This file is part of makeNrfArduino
+#
+# Copyright (c) 2021-2026 Peter Lerup. All rights reserved.
+#
+#====================================================================================
+
+import argparse
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+CONFIG_DIR_NAME = ".vscode"
+
+def find_dir_upwards(match, start):
+    home = os.path.expanduser("~")
+    path = os.path.abspath(start)
+    while path not in ("/", home):
+        test = os.path.join(path, match)
+        if os.path.exists(test):
+            return test
+        path = os.path.dirname(path)
+    return os.path.join(os.path.abspath(start), match)
+
+#--------------------------------------------------------------------
+
+def with_home_var(item):
+    # Make the generated files independent of the actual user
+    home = os.path.expanduser("~")
+    return json.loads(json.dumps(item).replace(home, "${env:HOME}"))
+
+#--------------------------------------------------------------------
+
+def insert_or_replace(file_name, default, item, list_name, match, keep=None):
+    data = default
+    try:
+        with open(file_name) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        pass
+    except json.JSONDecodeError:
+        backup = file_name + ".bak"
+        shutil.copyfile(file_name, backup)
+        print(f"* Unable to parse {file_name}, replaced. Previous content saved as {backup}")
+    item = with_home_var(item)
+    items = data.setdefault(list_name, [])
+    for ind, existing in enumerate(items):
+        if existing.get(match) == item[match]:
+            if keep and keep in existing:
+                item[keep] = existing[keep]
+            items[ind] = item
+            break
+    else:
+        items.append(item)
+    with open(file_name, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+
+#--------------------------------------------------------------------
+
+parser = argparse.ArgumentParser(description="Generate Visual Studio Code configuration")
+parser.add_argument("-n", dest="name", default="Linux", help="Configuration name")
+parser.add_argument("-m", dest="make_com", default="anrfmake", help="Make command")
+parser.add_argument("-w", dest="workspace_dir", default="", help="Workspace directory")
+parser.add_argument("-p", dest="proj_file", default="", help="Workspace file")
+parser.add_argument("-d", dest="cwd", default=os.getcwd(), help="Build directory")
+parser.add_argument("-i", dest="includes", default="", help="Additional include directories")
+parser.add_argument("-o", dest="exec_path", default="", help="Executable (elf) path")
+parser.add_argument("-b", dest="dbg_int", default="stlink", help="Debug interface (openocd interface name)")
+parser.add_argument("-x", dest="no_launch", action="store_true", help="Don't start VS Code")
+parser.add_argument("compile", nargs=argparse.REMAINDER, help="Compiler path and command line")
+args = parser.parse_args()
+
+compile_args = [arg for arg in args.compile if arg != "--"]
+if compile_args and compile_args[0] == "ccache":
+    compile_args.pop(0)
+if not compile_args:
+    sys.exit("* No compiler command line specified")
+comp_path = compile_args.pop(0)
+toolchain_path = os.path.dirname(comp_path) + "/"
+
+workspace_dir = args.workspace_dir or os.path.dirname(find_dir_upwards(CONFIG_DIR_NAME, args.cwd))
+proj_file = args.proj_file or next(iter(sorted(glob.glob(f"{workspace_dir}/*.code-workspace"))), "")
+config_dir = os.path.join(workspace_dir, CONFIG_DIR_NAME)
+os.makedirs(config_dir, exist_ok=True)
+print(f"Generating VS Code config files in {config_dir} ...")
+
+# == C & C++ configuration, built from command line defines and includes
+defines = []
+includes = []
+while compile_args:
+    arg = compile_args.pop(0)
+    if arg in ("-D", "-I") and compile_args:
+        arg += compile_args.pop(0)
+    if arg.startswith("-D"):
+        defines.append(arg[2:])
+    elif arg.startswith("-I") and os.path.exists(arg[2:]):
+        path = os.path.abspath(arg[2:])
+        if path not in includes:
+            includes.append(path)
+includes += args.includes.split()
+
+insert_or_replace(f"{config_dir}/c_cpp_properties.json", {"version": 4, "configurations": []},
+                  {
+                      "name": args.name,
+                      "includePath": includes,
+                      "defines": defines,
+                      "compilerPath": comp_path,
+                      "cStandard": "gnu11",
+                      "cppStandard": "gnu++11",
+                      "intelliSenseMode": "gcc-arm"
+                  }, "configurations", "name")
+
+# == Build tasks
+task_file_name = f"{config_dir}/tasks.json"
+for label, make_args in (("Build", ""),
+                         ("Build Debug", "DEBUG=1"),
+                         ("Rebuild", "rebuild"),
+                         ("Clean", "clean"),
+                         ("Flash", "flash"),
+                         ("Flash serial", "flash_ada"),
+                         ("Build Flash Debug", "DEBUG=1 build_flash")):
+    insert_or_replace(task_file_name, {"version": "2.0.0", "tasks": []},
+                      {
+                          "label": f"{args.name}:{label}",
+                          "type": "shell",
+                          "command": f"{args.make_com} {make_args}".strip(),
+                          "options": {"cwd": args.cwd},
+                          "problemMatcher": ["$gcc"],
+                          "group": "build"
+                      }, "tasks", "label", "group")
+
+# == Debug launcher
+insert_or_replace(f"{config_dir}/launch.json", {"version": "0.2.0", "configurations": []},
+                  {
+                      "name": args.name,
+                      "cwd": args.cwd,
+                      "executable": args.exec_path,
+                      "armToolchainPath": toolchain_path,
+                      "request": "launch",
+                      "type": "cortex-debug",
+                      "runToEntryPoint": "setup",
+                      "servertype": "openocd" if "stlink" in args.dbg_int else args.dbg_int,
+                      "configFiles": [f"interface/{args.dbg_int}.cfg", "target/nrf52.cfg"],
+                      "device": "nrf52",
+                      "interface": "swd",
+                      "preLaunchTask": f"{args.name}:Build Flash Debug"
+                  }, "configurations", "name")
+
+if args.no_launch:
+    sys.exit(0)
+if not shutil.which("code"):
+    sys.exit("* VS Code (code) was not found in the path, not started")
+
+# Launch Visual Studio Code
+target = proj_file or workspace_dir
+print(f"Starting VS Code - {target} ...")
+# Remove all MAKE variables to avoid conflict when building inside VS Code
+env = {name: value for name, value in os.environ.items() if not name.startswith("MAKE")}
+subprocess.run(["code", target], env=env)
