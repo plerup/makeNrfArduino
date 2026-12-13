@@ -19,7 +19,6 @@ CONFIG_NAME = config.mk
 CMD_DEFINES := $(strip $(foreach par,$(shell tr "\0" " " </proc/$$PPID/cmdline),$(if $(findstring =,$(par)),$(par),)))
 SUB_MAKE = +make -f $(__THIS_FILE) $(CMD_DEFINES)
 PYTHON ?= python3
-PERL ?= perl
 
 # Functions
 find_files = $(shell find $2  -maxdepth $3 -regextype posix-egrep -regex ".*\.($1)")
@@ -321,8 +320,9 @@ $(MAIN_HEX): $(CORE_LIB) $(OBJ_FILES) $(LDFILE)
 	$(GCC_BIN)/arm-none-eabi-objcopy -O ihex $(MAIN_ELF) $(MAIN_HEX)
 	$(GCC_BIN)/arm-none-eabi-objcopy -O binary $(MAIN_ELF) $(MAIN_BIN)
 	$(ADFRUIT_NRFUTIL) dfu genpkg --dev-type 0x0052 --sd-req $(SD_REQ) --application $(MAIN_HEX) $(MAIN_ZIP)
-	$(GCC_BIN)/arm-none-eabi-size -A $(MAIN_ELF) | $(PERL) -e 'while (<>) {$$r += $$1 if /^\.(?:data|bss)\s+(\d+)/;$$f += $$1 if /^\.(?:text|data)\s+(\d+)/;}print "\nMemory usage\n";print sprintf("  %-6s %6d bytes (%.0f KB)\n" x 2 ."\n", "Ram:", $$r, $$r/1024, "Flash:", $$f, $$f/1024);'
-	@$(PERL) -e 'print "Build complete. Elapsed time: ", time()-$(START_TIME),  " seconds\n\n"'
+	$(GCC_BIN)/arm-none-eabi-size -A $(MAIN_ELF) | $(PYTHON) $(TOOLS_DIR)/mem_usage.py
+	@echo "Build complete. Elapsed time: $$(( $$(date +%s) - $(START_TIME) )) seconds"
+	@echo
 
 # Run compiler preprocessor to get full expanded source for a file
 PREPROC_FLAGS = $(filter-out -c -MMD,$(CFLAGS)) $(C_INCLUDES) -E
@@ -458,7 +458,7 @@ $(BOOTLOADER_SETTINGS_FILE): FORCE
 	$(eval SIZ_START := $(call calc,$(SET_START)+8))
 	$(eval SIZ_END := $(call calc,$(SIZ_START)+4))
 	srec_cat $(__THIS_DIR)/bootloader_settings.bin -binary -offset $(SET_START) -E $(SIZ_START) $(SIZ_END) \
-	         -generate $(SIZ_START) $(SIZ_END) -CONSTant_Little_Endian $(shell $(PERL) -e 'print -s "$(MAIN_BIN)"') 4 \
+	         -generate $(SIZ_START) $(SIZ_END) -CONSTant_Little_Endian $(shell stat -c %s "$(MAIN_BIN)") 4 \
 					 -o $(BOOTLOADER_SETTINGS_FILE) -Intel
 
 FORCE:
@@ -535,7 +535,7 @@ erase_flash:
 	$(FLASH_ERASE)
 
 show_uicr:
-	$(READ_UICR) | $(PERL) $(TOOLS_DIR)/show_uicr.pl
+	$(READ_UICR) | $(PYTHON) $(TOOLS_DIR)/show_uicr.py
 
 show_mac:
 	$(READ_MAC) | $(PYTHON) $(TOOLS_DIR)/show_mac.py
@@ -550,7 +550,7 @@ list_segger:
 
 # Show connected stlink units
 list_stlink:
-	st-info --probe | $(PERL) -e 'while (<>) { print "$$1\n" if /^\s+serial:\s+(\S+)/; }'
+	st-info --probe | sed -n 's/^ *serial: *//p'
 
 rebuild:
 	$(SUB_MAKE) clean
@@ -649,7 +649,7 @@ ifndef LIST_ALL
 	$(eval INC_DIRS := $(sort $(filter-out $(NRF_ROOT)%,$(INC_DIRS))))
 	$(eval SRC_FILES := $(sort $(filter-out $(NRF_ROOT)%,$(SRC_FILES))))
 endif
-	$(PERL) -e 'foreach (@ARGV) {print "$$_\n"}' "===== Include directories =====" $(INC_DIRS)  "===== Source files =====" $(SRC_FILES) \
+	printf '%s\n' "===== Include directories =====" $(INC_DIRS)  "===== Source files =====" $(SRC_FILES) \
 	      "===== Compilation defines =====" $(filter -D%,$(CFLAGS))
 
 # Include all available dependencies

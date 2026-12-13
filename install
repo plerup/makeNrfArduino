@@ -36,7 +36,7 @@ cmsis_version=5.7.0
 repo_zip="https://github.com/plerup/$env_name/archive/refs/heads/master.zip"
 # Required commands and the corresponding apt packages
 required=(
-  "git:git" "wget:wget" "make:make" "perl:perl" "python3:python3" "srec_cat:srecord"
+  "git:git" "wget:wget" "make:make" "python3:python3" "srec_cat:srecord"
   "openocd:openocd" "ccache:ccache" "st-info:stlink-tools" "bunzip2:bzip2" "unzip:unzip"
   "bluetoothctl:bluez"
 )
