@@ -71,7 +71,7 @@ anrfmake DEBUG=1                  # Debug build
 anrfmake help                     # Show all commands and parameters
 ```
 
-`BOARD` is the name of a variant directory. All variants of the Adafruit BSP are available together with the ones in the `variants` directory here. Additional directories can be specified with `VARIANT_DIR`.
+`BOARD` is the name of a variant directory. All variants of the Adafruit BSP are available together with the ones in the `variants` directory here. Additional directories can be specified with `VARIANT_DIR`. `anrfmake list_boards` shows the names.
 
 The variants here are `pca10040`, `pca10059` (nRF52840 dongle), `challenger_840` and `xiao_nrf52840_sense`. Boards with the nRF52833 chip are not supported.
 
@@ -143,7 +143,7 @@ anrfmake erase_flash    # Erase flash and UICR
 anrfmake reset
 ```
 
-The softdevice and bootloader are taken from the BSP. A variant directory can supply its own bootloader hex file.
+The softdevice and bootloader come from the bootloader images which `install` downloads, see [Bootloader](#bootloader). A variant directory can supply its own bootloader hex file, and sets `BL_BOARD` in its `config.mk` when the board has another name in the bootloader repository.
 
 When several probes are connected, use `SEGGER_SNR` or `STLINK_SNR`. List them with `list_segger` and `list_stlink`.
 
@@ -190,7 +190,24 @@ A sketch which includes the `BLEDfu` service of the Bluefruit library can be upd
 anrfmake DFU_ADDR=12:34:56:78:9A:BC dfu
 ```
 
-The device is restarted in bootloader mode, the new firmware is transferred and started. This uses the legacy Nordic DFU protocol of the Adafruit bootloader and is slow, about 1 kB/s.
+The device is restarted in bootloader mode, the new firmware is transferred and started. This uses the legacy Nordic DFU protocol of the Adafruit bootloader.
+
+The speed depends on the bootloader of the device. With the bootloader installed by `flash_sys` or `flash_sys_ada` 244 byte packets are used and a 124 kB sketch takes about 5 seconds. Bootloaders before 0.10 only accept 20 byte packets, which gives about 1 kB/s. `anrfdfu` selects the size from the version of the bootloader, `-p` overrides it.
+
+## Bootloader
+
+`install` downloads images of the Adafruit bootloader for all boards from [plerup/Adafruit_nRF52_Bootloader](https://github.com/plerup/Adafruit_nRF52_Bootloader/releases). This is version 0.11.0 with four pull requests which are not yet merged upstream. They make Bluetooth DFU work from Linux, also when started from a sketch, and with large packets.
+
+A board keeps the bootloader it has until it is updated:
+
+```bash
+anrfmake flash_sys        # Via SWD, erases the board
+anrfmake flash_sys_ada    # Via the existing serial bootloader
+```
+
+On a board in UF2 mode the `update-<board>_bootloader-<version>_nosd.uf2` file in the `bootloader` directory of the installation can also be copied to the drive.
+
+Without these images the bootloader of the BSP is used.
 
 ---
 
@@ -238,6 +255,7 @@ The `.vscode` directory is searched for upwards from the sketch directory and is
 | Command | Description |
 |---|---|
 | `preproc SRC_FILE=file` | Show the source file after the compiler preprocessor |
+| `list_boards` | Show the names of the available boards |
 | `list_files` | Show used source files, include directories and defines. `LIST_ALL=1` includes the BSP |
 | `rebuild` | Clean and build |
 

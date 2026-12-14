@@ -70,6 +70,15 @@ ifdef DEMO
 endif
 # Main sketch
 SKETCH ?= $(firstword $(wildcard *.ino))
+# Commands which do not need a sketch can be used anywhere
+NO_SKETCH_GOALS = help list_boards list_segger list_stlink
+ifeq ($(SKETCH),)
+  ifneq ($(MAKECMDGOALS),)
+    ifeq ($(filter-out $(NO_SKETCH_GOALS),$(MAKECMDGOALS)),)
+      SKETCH = $(__THIS_DIR)examples/$(DEMO_NAME)/$(DEMO_NAME).ino
+    endif
+  endif
+endif
 ifeq ($(SKETCH),)
   $(error No sketch specified or found, use DEMO=1 for test)
 endif
@@ -87,7 +96,7 @@ endif
 BOARD ?= pca10056
 BOARD_DIR = $(firstword $(wildcard $(VARIANT_DIR)/$(BOARD) $(NRF_ROOT)/variants/$(BOARD) $(__THIS_DIR)variants/$(BOARD)))
 ifeq ($(wildcard $(BOARD_DIR)),)
-  $(error Invalid board: $(BOARD))
+  $(error Invalid board: $(BOARD). Use list_boards to show the available ones)
 endif
 # Board specific settings
 -include $(BOARD_DIR)/$(CONFIG_NAME)
@@ -377,9 +386,14 @@ WAIT_SERIAL = $(PYTHON) $(TOOLS_DIR)/wait_serial.py $(MONITOR_PORT)
 MONITOR_COM ?= $(PYTHON) $(TOOLS_DIR)/miniterm.py --exit-char $(MONITOR_EXIT_CHAR)
 
 # Nordic Softdevice/Bootloader files
+# The bootloader images of the installation are used when available, otherwise the ones in the BSP.
+# BL_BOARD is the name of the board in the bootloader repository when it differs from the variant name
 DEF_SD_BOARD = $(if $(findstring $(CHIP),nrf52840),pca10056,feather_nrf52832)
 SD_DIR ?= $(NRF_ROOT)/bootloader
-SD_ZIP ?= $(firstword $(wildcard $(SD_DIR)/$(BOARD)/*.zip $(SD_DIR)/$(DEF_SD_BOARD)/*.zip))
+BL_DIR ?= $(DEV_TOOLS_ROOT)/bootloader
+BL_BOARD ?= $(BOARD)
+SD_ZIP ?= $(firstword $(wildcard $(BL_DIR)/$(BL_BOARD)_bootloader-*.zip $(SD_DIR)/$(BOARD)/*.zip \
+                                 $(BL_DIR)/$(DEF_SD_BOARD)_bootloader-*.zip $(SD_DIR)/$(DEF_SD_BOARD)/*.zip))
 SD_HEX := $(basename $(SD_ZIP)).hex
 
 $(SD_HEX): $(SD_ZIP)
@@ -466,11 +480,16 @@ FORCE:
 LAST_FLASH = $(BUILD_DIR)/last_flash
 
 # Flash the application only
+# Settings and application are flashed in one operation. Two resets in quick succession
+# can be taken as a double reset by the bootloader, which then stays in DFU mode
+APP_FLASH_HEX = $(BUILD_DIR)/$(MAIN_NAME)_flash.hex
 flash_app: $(BOOTLOADER_SETTINGS_FILE)
 ifndef NO_BOOTLOADER_SETTINGS
-	$(call do_flash,$(BOOTLOADER_SETTINGS_FILE))
-endif
+	srec_cat $(BOOTLOADER_SETTINGS_FILE) -Intel $(MAIN_HEX) -Intel -o $(APP_FLASH_HEX) -Intel
+	$(call do_flash,$(APP_FLASH_HEX))
+else
 	$(call do_flash,$(MAIN_HEX))
+endif
 	touch $(LAST_FLASH)
 
 flash:
@@ -544,6 +563,13 @@ reset:
 	echo Reset
 	$(RESET_COM)
 
+# Show the names of the available boards. The nRF52833 is not supported
+UNSUPPORTED_BOARDS ?= pca10100 feather_nrf52833_express
+BOARD_DIRS = $(wildcard $(addsuffix /*/variant.h,$(VARIANT_DIR) $(NRF_ROOT)/variants $(__THIS_DIR)variants))
+BOARD_LIST = $(sort $(filter-out $(UNSUPPORTED_BOARDS),$(notdir $(patsubst %/variant.h,%,$(BOARD_DIRS)))))
+list_boards:
+	@printf '%s\n' $(BOARD_LIST)
+
 # Show connected Segger units
 list_segger:
 	nrfjprog --com
@@ -593,10 +619,11 @@ run:
 # Flashing via Adafruit bootloader
 # Native USB boards enter DFU by a 1200 baud touch, others are reset via DTR by nrfutil
 DFU_ENTER ?= $(if $(NO_USB),--singlebank,--touch 1200)
+# The device name is used for the port, a /dev/serial/by-id name can be another one in bootloader mode
 flash_file_ada: $(FLASH_FILE)
 	$(call check_port,$(UPLOAD_PORT),upload)
 	$(call check_file,$(FLASH_FILE),Flash zip file not found: $(FLASH_FILE))
-	$(eval FLASH_COM ?= $(ADFRUIT_NRFUTIL) --verbose dfu serial -p $(UPLOAD_PORT) -b $(UPLOAD_SPEED) $(DFU_ENTER) -pkg)
+	$(eval FLASH_COM ?= $(ADFRUIT_NRFUTIL) --verbose dfu serial -p $(shell readlink -f "$(UPLOAD_PORT)") -b $(UPLOAD_SPEED) $(DFU_ENTER) -pkg)
 	echo Flashing: \"$(FLASH_FILE)\" via bootloader ...
 	$(FLASH_COM) $(FLASH_FILE)
 
@@ -695,6 +722,7 @@ help:
 	@echo "                         Set LIST_ALL=1 to include the files of the BSP"
 	@echo "  preproc              Run compiler preprocessor on source file"
 	@echo "                         specified via SRC_FILE"
+	@echo "  list_boards          List the names of the available boards"
 	@echo "  list_segger          List serial number of all connected Segger interfaces"
 	@echo "  list_stlink          List serial number of all connected stlink interfaces"
 	@echo "  show_uicr            Show changed UICR registers"
@@ -713,6 +741,7 @@ help:
 	@echo "  C_PRE_PROC_FLAGS     Extra preprocessor defines"
 	@echo "  CFLAGS_EXTRA         Extra compilation options"
 	@echo "  DEBUG                Set to 1 for a debug build"
+	@echo "  BL_BOARD             Board name in the bootloader repository. Default: '$(BL_BOARD)'"
 	@echo "  LOGGER               printf output: 0 Serial, 1 Serial1, 2 Segger RTT. Default: '$(LOGGER)'"
 	@echo "  SD_VERSION           Softdevice API version. Default: '$(SD_VERSION)'"
 	@echo "  UPLOAD_PORT          Serial bootloader port. Default: '$(UPLOAD_PORT)'"
@@ -736,7 +765,7 @@ help:
         flash flash_app flash_file flash_if_needed build_flash flash_all flash_sys flash_softdevice flash_mbr flash_bootloader \
         flash_ada flash_file_ada flash_sys_ada run run_ada dfu hex_all dump_flash erase_flash reset \
         show_uicr show_mac list_segger list_stlink start_gdb_server stop_gdb_server gdb \
-        monitor rtt_monitor vscode list_files list_lib
+        monitor rtt_monitor vscode list_files list_lib list_boards
 
 # Other build options
 DEFAULT_GOAL ?= default

@@ -9,8 +9,8 @@
 SD_VERSION = 7.3.0
 SD_REQ = 0x0123
 LDFILE = nrf52840_s140_v7.ld
-# Softdevice and bootloader for a complete reflash via SWD
-SD_ZIP = $(wildcard $(BOARD_DIR)/sd/*.zip)
+# Name of this board in the bootloader repository
+BL_BOARD = xiao_nrf52840_ble_sense
 
 USB_VID = 0x2886
 USB_PID = 0x8045

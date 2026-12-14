@@ -34,13 +34,14 @@ These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with
 - `Adafruit_TinyUSB.h` is included by SPI and Wire also for boards without USB, so its include path is always needed.
 - `BLEUart` truncates writes longer than the maximum MTU payload unless `Bluefruit.configPrphBandwidth(BANDWIDTH_MAX)` is called before `Bluefruit.begin()`.
 - Long range (coded PHY) scanning does not work with the Bluefruit scanner.
+- Bootloader images come from the fork plerup/Adafruit_nRF52_Bootloader (release named in `install`), unpacked in `bootloader/` of the installation. Bootloaders before 0.10 only accept 20 byte DFU packets, and stock 0.10/0.11 cannot be connected from Linux.
 - Bootloader modes: the 1200 baud touch gives serial DFU only, without the UF2 drive. The drive needs a double reset or `enterUf2Dfu()`. Bluetooth DFU is the legacy Nordic protocol, and the bootloader advertises with the device address plus one.
 
 ## Working with hardware
 
 - Before a board is erased or reflashed via SWD, save its content with `dump_flash` unless the user has said that it is not needed. Restore with `erase_flash` followed by `flash_file`.
-- With more than one board on USB, always give `UPLOAD_PORT=/dev/serial/by-id/...`. The default is the most recently connected port.
-- Do not run `install` with default paths as a test. Use `--use_defaults --root=<dir> --bin_dir=<dir>` with scratch directories; the default replaces the user's installation and commands.
+- With more than one board on USB, always give `UPLOAD_PORT=/dev/serial/by-id/...`. The default is the most recently connected port. The makefile resolves the name to the device before the upload, as a board can have another USB name in bootloader mode.
+- Do not run `install` with default paths as a test. Use `--use_defaults --root=<dir> --bin_dir=<dir>` with scratch directories; the default replaces the user's installation and commands. Also such a run from the working copy rewrites `setup.mk` here, so save it first and put it back afterwards.
 
 ## Conventions
 

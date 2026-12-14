@@ -33,6 +33,9 @@ trap 'rm -f "$cmd_out"' EXIT
 gcc_version=gcc-arm-none-eabi-10.3-2021.10
 gcc_url="https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/$gcc_version-x86_64-linux.tar.bz2"
 cmsis_version=5.7.0
+# Adafruit bootloader with fixes for Bluetooth DFU, see the README
+bl_version=0.11.0-anrf1
+bl_url="https://github.com/plerup/Adafruit_nRF52_Bootloader/releases/download/$bl_version/bootloaders-$bl_version.zip"
 repo_zip="https://github.com/plerup/$env_name/archive/refs/heads/master.zip"
 # Required commands and the corresponding apt packages
 required=(
@@ -200,6 +203,14 @@ git_clone adafruit/Adafruit_nRF52_Arduino "${bsp_version/#master/}" --recurse-su
 # Only the header files of CMSIS are needed
 git_clone ARM-software/CMSIS_5 "$cmsis_version" --filter=blob:none --sparse
 silent_command git -C "$install_root/CMSIS_5" sparse-checkout set CMSIS/Core/Include CMSIS/DSP/Include
+
+echo "Downloading bootloader images ($bl_version)..."
+bl_dir="$install_root/bootloader"
+rm -rf "$bl_dir"
+mkdir -p "$bl_dir"
+silent_command wget -q "$bl_url" -O "$bl_dir/bootloaders.zip"
+silent_command unzip -q -o -d "$bl_dir" "$bl_dir/bootloaders.zip"
+rm -f "$bl_dir/bootloaders.zip"
 
 gcc_dir="$install_root/$gcc_version"
 if [[ -x "$gcc_dir/bin/arm-none-eabi-gcc" && ! -L "$gcc_dir" ]]; then

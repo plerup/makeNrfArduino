@@ -18,6 +18,7 @@
 import argparse
 import asyncio
 import json
+import re
 import struct
 import sys
 import time
@@ -30,6 +31,7 @@ DFU_SERVICE_UUID = "00001530-1212-efde-1523-785feabcd123"
 DFU_CONTROL_UUID = "00001531-1212-efde-1523-785feabcd123"
 DFU_PACKET_UUID  = "00001532-1212-efde-1523-785feabcd123"
 DFU_VERSION_UUID = "00001534-1212-efde-1523-785feabcd123"
+FW_REVISION_UUID = "00002a26-0000-1000-8000-00805f9b34fb"
 
 # Control point operations
 OP_START_DFU       = 0x01
@@ -47,6 +49,8 @@ INIT_COMPLETE  = 0x01
 APP_MODE_REVISION = 0x0001
 
 PACKET_SIZE = 20
+# First bootloader version which accepts larger packets
+LARGE_PACKET_VERSION = (0, 10)
 RECEIPT_INTERVAL = 10
 
 RESPONSE_TEXT = {
@@ -137,6 +141,43 @@ async def enter_bootloader(client):
 
 #--------------------------------------------------------------------
 
+async def bootloader_version(client):
+    # Version of the bootloader as (major, minor), from its firmware revision string
+    try:
+        text = bytes(await client.read_gatt_char(FW_REVISION_UUID)).decode(errors="ignore")
+        found = re.search(r"(\d+)\.(\d+)", text)
+        if found:
+            info(f"- Bootloader version: {text.strip(chr(0)).strip()}")
+            return (int(found.group(1)), int(found.group(2)))
+    except Exception:
+        pass
+    return (0, 0)
+
+#--------------------------------------------------------------------
+
+async def get_packet_size(client):
+    # Firmware packets must be a multiple of four bytes. Bootloaders before 0.10 only
+    # accept the minimum size, also when the connection reports a larger one.
+    # Unless a size is given, the largest which the connection allows is used
+    # for bootloaders which are known to handle it
+    if args.packet_size:
+        return max(4, args.packet_size & ~3)
+    version = await bootloader_version(client)
+    if version < LARGE_PACKET_VERSION:
+        return PACKET_SIZE
+    mtu = 23
+    try:
+        backend = getattr(client, "_backend", None)
+        if hasattr(backend, "_acquire_mtu"):
+            # BlueZ, the negotiated value is not available until asked for
+            await backend._acquire_mtu()
+        mtu = client.mtu_size
+    except Exception:
+        pass
+    return max(PACKET_SIZE, (mtu - 3) & ~3)
+
+#--------------------------------------------------------------------
+
 async def update(client, firmware, init_packet):
     responses = asyncio.Queue()
     disconnected = asyncio.Event()
@@ -165,6 +206,8 @@ async def update(client, firmware, init_packet):
         await client.write_gatt_char(DFU_PACKET_UUID, data, response=False)
 
     await client.start_notify(DFU_CONTROL_UUID, on_notify)
+    packet_size = await get_packet_size(client)
+    info(f"- Packet size: {packet_size} bytes")
 
     # Start, the device erases the required flash area before responding
     await control(OP_START_DFU, IMAGE_TYPE_APP)
@@ -187,7 +230,7 @@ async def update(client, firmware, init_packet):
     count = 0
     last_shown = -1
     while sent < len(firmware):
-        chunk = firmware[sent:sent + PACKET_SIZE]
+        chunk = firmware[sent:sent + packet_size]
         await packet(chunk)
         sent += len(chunk)
         count += 1
@@ -263,6 +306,9 @@ parser.add_argument("-f", dest="file", required=True, help="DFU zip package")
 parser.add_argument("-t", dest="timeout", type=int, default=30, help="Connect timeout in seconds. Default 30")
 parser.add_argument("-n", dest="receipt_interval", type=int, default=RECEIPT_INTERVAL,
                     help=f"Number of packets between each receipt from the device. Default {RECEIPT_INTERVAL}")
+parser.add_argument("-p", dest="packet_size", type=int, default=0,
+                    help=f"Firmware packet size in bytes. Default is the largest which the connection allows "
+                         f"for bootloader 0.10 and later, otherwise {PACKET_SIZE}")
 parser.add_argument("-q", dest="quiet", action="store_true", help="Quiet mode")
 args = parser.parse_args()
 
