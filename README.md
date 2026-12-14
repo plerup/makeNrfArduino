@@ -196,7 +196,7 @@ The speed depends on the bootloader of the device. With the bootloader installed
 
 ## Bootloader
 
-`install` downloads images of the Adafruit bootloader for all boards from [plerup/Adafruit_nRF52_Bootloader](https://github.com/plerup/Adafruit_nRF52_Bootloader/releases). This is version 0.11.0 with four pull requests which are not yet merged upstream. They make Bluetooth DFU work from Linux, also when started from a sketch, and with large packets.
+`install` downloads images of the Adafruit bootloader for all boards from [plerup/Adafruit_nRF52_Bootloader](https://github.com/plerup/Adafruit_nRF52_Bootloader/releases). This is version 0.11.0 with a number of fixes which are not yet merged upstream, listed in its release notes. They make Bluetooth DFU work reliably from Linux, also when started from a sketch, and with large packets.
 
 A board keeps the bootloader it has until it is updated:
 

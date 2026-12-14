@@ -533,7 +533,13 @@ flash_all:
 	$(SUB_MAKE) flash_sys
 	$(SUB_MAKE) flash
 
+# nrfjprog reads the complete flash. Openocd does not recognize all J-Link versions
 dump_flash: $(BUILD_DIR)
+ifeq ($(PROG_HW)_$(SEGGER_TOOL)_$(DUMP_ADDR)$(DUMP_SIZE),segger_nrfjprog_)
+	echo Saving flash to: \"$(FLASH_FILE)\" ...
+	rm -f "$(FLASH_FILE)"
+	$(NRFJPROG) --readcode $(if $(NO_UICR),,--readuicr) "$(FLASH_FILE)"
+else
 	$(eval DUMP_ADDR ?= 0)
 	$(eval DUMP_SIZE ?= $(FLASH_SIZE))
 	echo Saving flash to: \"$(FLASH_FILE)\" \($(DUMP_ADDR) - $(DUMP_SIZE)\)...
@@ -548,6 +554,7 @@ endif
 					 -o $(FLASH_FILE) -Intel
 	-rm -f $(FLASH_BIN)
 	-rm -f $(UICR_BIN)
+endif
 
 erase_flash:
 	echo Erasing flash memory and UICR...

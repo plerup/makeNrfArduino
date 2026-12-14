@@ -34,7 +34,7 @@ gcc_version=gcc-arm-none-eabi-10.3-2021.10
 gcc_url="https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/$gcc_version-x86_64-linux.tar.bz2"
 cmsis_version=5.7.0
 # Adafruit bootloader with fixes for Bluetooth DFU, see the README
-bl_version=0.11.0-anrf1
+bl_version=0.11.0-anrf4
 bl_url="https://github.com/plerup/Adafruit_nRF52_Bootloader/releases/download/$bl_version/bootloaders-$bl_version.zip"
 repo_zip="https://github.com/plerup/$env_name/archive/refs/heads/master.zip"
 # Required commands and the corresponding apt packages

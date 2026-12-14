@@ -52,6 +52,9 @@ PACKET_SIZE = 20
 # First bootloader version which accepts larger packets
 LARGE_PACKET_VERSION = (0, 10)
 RECEIPT_INTERVAL = 10
+# The nRF52832 can not run code while it writes to flash, and its bootloader loses
+# data when more than about 1 kB is sent between two receipts
+NRF52832_WINDOW = 512
 
 RESPONSE_TEXT = {
     1: "Success", 2: "Invalid state", 3: "Not supported",
@@ -141,10 +144,14 @@ async def enter_bootloader(client):
 
 #--------------------------------------------------------------------
 
+bootloader_text = ""
+
 async def bootloader_version(client):
     # Version of the bootloader as (major, minor), from its firmware revision string
+    global bootloader_text
     try:
         text = bytes(await client.read_gatt_char(FW_REVISION_UUID)).decode(errors="ignore")
+        bootloader_text = text
         found = re.search(r"(\d+)\.(\d+)", text)
         if found:
             info(f"- Bootloader version: {text.strip(chr(0)).strip()}")
@@ -223,6 +230,11 @@ async def update(client, firmware, init_packet):
 
     # Firmware image, flow control via packet receipt notifications
     receipt_interval = args.receipt_interval
+    if receipt_interval is None:
+        receipt_interval = RECEIPT_INTERVAL
+        if "s132" in bootloader_text and packet_size > PACKET_SIZE:
+            receipt_interval = max(1, NRF52832_WINDOW // packet_size)
+            info(f"- nRF52832, receipt for every {receipt_interval} packets")
     await control(OP_PKT_RCPT_REQ, receipt_interval & 0xFF, receipt_interval >> 8)
     await control(OP_RECEIVE_FW)
     start = time.monotonic()
@@ -304,8 +316,9 @@ parser = argparse.ArgumentParser(description="Bluetooth firmware update for the 
 parser.add_argument("-b", dest="mac_addr", required=True, help="Device mac address")
 parser.add_argument("-f", dest="file", required=True, help="DFU zip package")
 parser.add_argument("-t", dest="timeout", type=int, default=30, help="Connect timeout in seconds. Default 30")
-parser.add_argument("-n", dest="receipt_interval", type=int, default=RECEIPT_INTERVAL,
-                    help=f"Number of packets between each receipt from the device. Default {RECEIPT_INTERVAL}")
+parser.add_argument("-n", dest="receipt_interval", type=int, default=None,
+                    help=f"Number of packets between each receipt from the device. Default {RECEIPT_INTERVAL}, "
+                         "less for large packets to an nRF52832")
 parser.add_argument("-p", dest="packet_size", type=int, default=0,
                     help=f"Firmware packet size in bytes. Default is the largest which the connection allows "
                          f"for bootloader 0.10 and later, otherwise {PACKET_SIZE}")
