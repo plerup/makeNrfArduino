@@ -1,4 +1,5 @@
 setup.mk
+version.txt
 .vscode/
 __pycache__/
 *.hex

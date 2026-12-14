@@ -36,7 +36,6 @@ cmsis_version=5.7.0
 # Adafruit bootloader with fixes for Bluetooth DFU, see the README
 bl_version=0.11.0-anrf4
 bl_url="https://github.com/plerup/Adafruit_nRF52_Bootloader/releases/download/$bl_version/bootloaders-$bl_version.zip"
-repo_zip="https://github.com/plerup/$env_name/archive/refs/heads/master.zip"
 # Required commands and the corresponding apt packages
 required=(
   "git:git" "wget:wget" "make:make" "python3:python3" "srec_cat:srecord"
@@ -186,16 +185,20 @@ if [[ ! -f "$this_dir/$mk_name" ]] || [[ $global_install -eq 1 ]]; then
   mkdir -p "$install_root"
   if [[ -f "$this_dir/$mk_name" ]]; then
     echo "Copying $env_name..."
+    src_version=$(git -C "$this_dir" describe --tags --always --dirty 2>/dev/null)
     cp -r "$this_dir"/. "$src_dir/"
     rm -rf "$src_dir/.git" "$src_dir/setup.mk"
   else
     tmp_dir=$(mktemp -d)
     echo "Downloading $env_name from GitHub..."
-    silent_command wget -q "$repo_zip" -O "$tmp_dir/src.zip"
-    silent_command unzip -q -o -d "$tmp_dir" "$tmp_dir/src.zip"
-    cp -r "$tmp_dir/$env_name-master"/. "$src_dir/"
+    silent_command git clone -q "https://github.com/plerup/$env_name.git" "$tmp_dir/$env_name"
+    src_version=$(git -C "$tmp_dir/$env_name" describe --tags --always 2>/dev/null)
+    rm -rf "$tmp_dir/$env_name/.git"
+    cp -r "$tmp_dir/$env_name"/. "$src_dir/"
     rm -rf "$tmp_dir"
   fi
+  # There is no git information in the copy, so save the version for the builds
+  echo "${src_version:-Unknown}" >"$src_dir/version.txt"
 fi
 
 echo "Downloading from GitHub into $install_root ..."

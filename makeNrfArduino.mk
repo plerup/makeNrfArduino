@@ -201,6 +201,13 @@ INC_DIRS += $(ADAFRUIT_NRF_LIBS)/Wire
 BUILD_DATE = $(call time_string,"%Y-%m-%d")
 BUILD_TIME = $(call time_string,"%H:%M:%S")
 SRC_GIT_VERSION := $(call git_description,$(dir $(SKETCH)))
+# An installation which is not a git clone has its version in a file
+VERSION_FILE = $(__THIS_DIR)version.txt
+ifneq ($(wildcard $(VERSION_FILE)),)
+  ifneq ($(filter $(abspath $(__THIS_DIR))/%,$(abspath $(SKETCH))),)
+    SRC_GIT_VERSION := $(shell cat $(VERSION_FILE))
+  endif
+endif
 NRF_VERSION := $(call git_description,$(NRF_ROOT))
 
 # Handle possible changed state i.e. make command line parameters or changed git versions when building.
