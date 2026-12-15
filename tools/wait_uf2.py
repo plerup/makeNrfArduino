@@ -8,7 +8,7 @@
 #
 
 from os.path import exists, join
-from sys import argv, exit, stderr, platform
+from sys import argv, exit, stdout, stderr, platform
 from time import sleep
 
 INFO_FILE = "INFO_UF2.TXT"
@@ -45,6 +45,8 @@ def uf2_drives(match):
                 drives.append(path)
     return drives
 
+# The output is used by the shell, which does not remove the CR of Windows line endings
+stdout.reconfigure(newline="\n")
 match = argv[1] if len(argv) > 1 else ""
 first = True
 try:

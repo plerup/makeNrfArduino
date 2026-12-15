@@ -9,7 +9,7 @@
 # This file is part of makeNrfArduino
 #
 
-from sys import argv, exit, stderr
+from sys import argv, exit, stdout, stderr
 from time import sleep, time
 from serial import Serial, SerialException
 from serial.tools import list_ports
@@ -56,6 +56,8 @@ def enter_dfu(name):
     exit("* The board did not enter bootloader mode")
 
 if __name__ == "__main__":
+    # The output is used by the shell, which does not remove the CR of Windows line endings
+    stdout.reconfigure(newline="\n")
     if len(argv) != 2:
         exit("* No upload port specified")
     print(f"Entering bootloader mode via {argv[1]}", file=stderr)

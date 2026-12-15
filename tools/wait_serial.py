@@ -14,7 +14,7 @@
 #
 
 from os.path import exists
-from sys import argv, exit, stderr, platform
+from sys import argv, exit, stdout, stderr, platform
 from time import sleep
 from serial.tools import list_ports
 
@@ -35,6 +35,8 @@ def find_ports(match, vid):
     return [port.device for port in ports if match in str(port)]
 
 if __name__ == "__main__":
+    # The output is used by the shell, which does not remove the CR of Windows line endings
+    stdout.reconfigure(newline="\n")
     args = argv[1:]
     now = "--now" in args
     if now:

@@ -385,7 +385,7 @@ flash_uf2:
 	$(SUB_MAKE) uf2
 	drive=$$($(PYTHON) $(TOOLS_DIR)/wait_uf2.py $(UF2_DRIVE)) || exit 1; \
 	  echo "Flashing: \"$(MAIN_UF2)\" via $$drive ..."; \
-	  cp $(MAIN_UF2) "$$drive/" && sync
+	  cp $(MAIN_UF2) "$$drive/" && { sync || true; }
 
 crop_hex: $(BUILD_DIR)
 	$(call check_file,$(CROP_SRC),File not found: $(CROP_SRC))

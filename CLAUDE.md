@@ -19,6 +19,16 @@ for b in pca10056 feather_nrf52832 xiao_nrf52840_sense; do anrfmake DEMO=1 BOARD
 
 These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with another application start address. For changes to examples, build all of them for the same boards. Flash and monitor targets can only be verified on hardware; say so when it has not been done.
 
+## Windows
+
+Work in progress, not yet run on a Windows PC. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
+
+- Use `ifdef WINDOWS` in the makefile for what differs. All paths are in the form `C:/dir`, also in recipes. Never use `/tmp`, use `TMP_DIR`, as make and the shell have different opinions of where it is.
+- Python tools whose output is read by the shell must write LF line endings (`stdout.reconfigure`).
+- A board has another COM port in bootloader mode, so `enter_dfu.py` is used instead of the touch function of nrfutil.
+- Hex files are handled by `tools/hex_tool.py`. Don't use `srec_cat` or other commands which are not part of Git for Windows.
+- The Windows branch can be partly tested on Linux: use a scratch installation, put a link `sh.exe` to bash in `PATH` and set `OS=Windows_NT`.
+
 ## Makefile traps
 
 - Every command target must be listed in `.PHONY`. The source search path (`VPATH`) contains BSP directories with names like `flash`, and make then silently does nothing.
@@ -34,7 +44,7 @@ These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with
 - `Adafruit_TinyUSB.h` is included by SPI and Wire also for boards without USB, so its include path is always needed.
 - `BLEUart` truncates writes longer than the maximum MTU payload unless `Bluefruit.configPrphBandwidth(BANDWIDTH_MAX)` is called before `Bluefruit.begin()`.
 - Long range (coded PHY) scanning does not work with the Bluefruit scanner.
-- Bootloader images come from the fork plerup/Adafruit_nRF52_Bootloader (release named in `install`), unpacked in `bootloader/` of the installation. Bootloaders before 0.10 only accept 20 byte DFU packets, and stock 0.10/0.11 cannot be connected from Linux.
+- Bootloader images come from the fork plerup/Adafruit_nRF52_Bootloader (release named in `install.py`), unpacked in `bootloader/` of the installation. Bootloaders before 0.10 only accept 20 byte DFU packets, and stock 0.10/0.11 cannot be connected from Linux.
 - The bootloader on nRF52832 loses data in a Bluetooth DFU when more than about 1 kB is sent between two receipts. `anrfdfu` limits this when the bootloader reports `s132`.
 - Bootloader modes: the 1200 baud touch gives serial DFU only, without the UF2 drive. The drive needs a double reset or `enterUf2Dfu()`. Bluetooth DFU is the legacy Nordic protocol, and the bootloader advertises with the device address plus one.
 

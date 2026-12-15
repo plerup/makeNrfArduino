@@ -1,6 +1,6 @@
 # makeNrfArduino
 
-A makefile for building, flashing and debugging Arduino sketches for the nRF52 chipset, using the [Adafruit nRF52 Arduino BSP](https://github.com/adafruit/Adafruit_nRF52_Arduino), on Debian-based Linux PCs.
+A makefile for building, flashing and debugging Arduino sketches for the nRF52 chipset, using the [Adafruit nRF52 Arduino BSP](https://github.com/adafruit/Adafruit_nRF52_Arduino), on Debian-based Linux PCs. Support for Windows is being worked on, see [Windows](#windows).
 
 It gives you the Arduino framework and libraries without the Arduino IDE: fast parallel builds from the command line, flashing over SWD, the Adafruit serial bootloader or Bluetooth, a serial and RTT monitor, gdb, and generated Visual Studio Code configuration.
 
@@ -55,6 +55,29 @@ Admin rights (sudo) are only requested if required system packages are missing, 
 | `--bsp=<version>` | Tag or branch of the Adafruit BSP |
 
 The installation settings are stored in the file `setup.mk` next to the makefile. Run `install` again to update to a newer BSP.
+
+## Windows
+
+**Experimental, not yet tested on a Windows PC.** It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed, but the following must be installed first:
+
+- [Git for Windows](https://git-scm.com), which also supplies the shell and the Unix commands used by the makefile: `winget install Git.Git`
+- [Python](https://python.org): `winget install Python.Python.3.13`
+
+```
+git clone https://github.com/plerup/makeNrfArduino.git
+makeNrfArduino\install.cmd
+```
+
+Open a new command window afterwards, as the directory with the `anrf` commands is added to your `PATH`. The installation also contains `make` and openocd. The options are the same as above, except for `--global`.
+
+- The directories of the installation, this repository and the sketches must not contain spaces.
+- Always build with `anrfmake`. It sets up the environment, so running `make` directly will not work.
+- Don't share one clone between Linux and Windows, e.g. via Dropbox, as `setup.mk` is different.
+- The upload port is only selected automatically when there is one candidate. Otherwise use `UPLOAD_PORT=COM5`.
+- `UF2_DRIVE` is a drive letter or a volume label.
+- An ST-Link needs the USB driver from ST.
+
+## Segger probes
 
 Segger J-Link probes are handled with Nordic's `nrfjprog` when it is installed, otherwise with openocd. `nrfjprog` and the J-Link software are not installed by the script.
 
