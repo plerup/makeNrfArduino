@@ -1,4 +1,5 @@
 # The shell and make can't handle Windows line endings
 * text=auto eol=lf
-*.cmd text eol=crlf
+# Stored with Windows line endings, as install.cmd can be downloaded separately
+*.cmd -text
 *.bin binary

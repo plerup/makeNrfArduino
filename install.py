@@ -247,7 +247,9 @@ def create_commands_linux(py_exe):
 
 def create_commands_windows(py_exe, unix_dir):
     mk_file = mk_path(os.path.join(src_dir, MK_NAME))
-    path = ";".join((os.path.join(install_root, MAKE_NAME, "bin"), unix_dir, "%PATH%"))
+    # The git command is in another directory than the Unix commands
+    git_dir = os.path.abspath(os.path.join(unix_dir, "..", "..", "cmd"))
+    path = ";".join((os.path.join(install_root, MAKE_NAME, "bin"), unix_dir, "%PATH%", git_dir))
     commands = {
         "anrfmake": f'setlocal\n'
                     f'set "PATH={path}"\n'

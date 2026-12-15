@@ -58,15 +58,16 @@ The installation settings are stored in the file `setup.mk` next to the makefile
 
 ## Windows
 
-**Experimental, not yet tested on a Windows PC.** It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed, but the following must be installed first:
+**Experimental, not yet tested on a Windows PC.** It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed.
 
-- [Git for Windows](https://git-scm.com), which also supplies the shell and the Unix commands used by the makefile: `winget install Git.Git`
-- [Python](https://python.org): `winget install Python.Python.3.13`
+Either clone this repository and run `install.cmd`, or download and run the script directly in a command window (cmd):
 
 ```
-git clone https://github.com/plerup/makeNrfArduino.git
-makeNrfArduino\install.cmd
+curl -LO https://github.com/plerup/makeNrfArduino/raw/master/install.cmd
+install.cmd
 ```
+
+[Git for Windows](https://git-scm.com) and [Python](https://python.org) are installed with `winget` if they are missing. Windows asks for admin rights when git is installed. Git also supplies the shell and the Unix commands used by the makefile.
 
 Open a new command window afterwards, as the directory with the `anrf` commands is added to your `PATH`. The installation also contains `make` and openocd. The options are the same as above, except for `--global`.
 
