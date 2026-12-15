@@ -2,11 +2,8 @@
 #====================================================================================
 # install
 #
-# Installation script for makeNrfArduino
-#
-# Installs the Adafruit nrf52 Arduino framework (BSP), the GCC compiler and the
-# tools required for building, flashing and debugging.
-# Everything is placed in its own installation directory.
+# Starts the installation of makeNrfArduino on Linux, see install.py
+# Can also be downloaded and piped to the shell
 #
 # Options:
 #   --use_defaults     No prompts, default values are used
@@ -22,251 +19,41 @@
 #====================================================================================
 
 set -e
-shopt -s nullglob
 
-env_name=makeNrfArduino
-mk_name=$env_name.mk
-this_dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
-cmd_out=$(mktemp)
-trap 'rm -f "$cmd_out"' EXIT
+# Everything is in a function as the whole script must have been read before it is
+# executed when it is piped to the shell
+main() {
+  local env_name=makeNrfArduino
+  local this_dir
+  this_dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 
-gcc_version=gcc-arm-none-eabi-10.3-2021.10
-gcc_url="https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/$gcc_version-x86_64-linux.tar.bz2"
-cmsis_version=5.7.0
-# Adafruit bootloader with fixes for Bluetooth DFU, see the README
-bl_version=0.11.0-anrf4
-bl_url="https://github.com/plerup/Adafruit_nRF52_Bootloader/releases/download/$bl_version/bootloaders-$bl_version.zip"
-# Required commands and the corresponding apt packages
-required=(
-  "git:git" "wget:wget" "make:make" "python3:python3" "srec_cat:srecord"
-  "openocd:openocd" "ccache:ccache" "st-info:stlink-tools" "bunzip2:bzip2" "unzip:unzip"
-  "bluetoothctl:bluez"
-)
-py_modules="adafruit-nrfutil pyserial bleak aioconsole pynrfjprog"
-
-error() {
-  echo "* Error: $*" 1>&2
-  exit 1
-}
-
-#--------------------------------------------------------------------
-
-prompt() {
-  local mess="$1"
-  local def="$2"
-  if [[ $use_defaults -eq 1 ]]; then
-    printf "%s" "$def"
-    return
-  fi
-  local resp
-  printf "%s [%s]: " "$mess" "$def" >&2
-  IFS= read -r resp </dev/tty
-  resp="${resp%"${resp##*[![:space:]]}"}"
-  printf "%s" "${resp:-$def}"
-}
-
-#--------------------------------------------------------------------
-
-silent_command() {
-  # Run command without any output unless error occurs
-  set +e
-  "$@" >"$cmd_out" 2>&1
-  if [[ $? -ne 0 ]]; then
-    echo "** Command failed! $* **"
-    cat "$cmd_out"
-    exit 1
-  fi
-  set -e
-}
-
-#--------------------------------------------------------------------
-
-in_path() {
-  command -v "$1" >/dev/null 2>&1
-}
-
-#--------------------------------------------------------------------
-
-git_clone() {
-  # Shallow clone of a specific version of a repo
-  local repo="$1"
-  local version="$2"
-  local dest="$install_root/$(basename "$repo")"
-  shift 2
-  echo "  $repo${version:+ ($version)}"
-  rm -rf "$dest"
-  silent_command git clone -q --depth 1 ${version:+--branch "$version"} "$@" "https://github.com/$repo.git" "$dest"
-}
-
-#--------------------------------------------------------------------
-
-create_command() {
-  # Create shortcut for specified command
-  local dst="$bin_dir/$1"
-  rm -f "$dst"
-  if [[ -n "$2" ]]; then
-    # Python script which needs the modules of the virtual environment
-    printf '#!/bin/sh\nexec "%s" "%s" "$@"\n' "$py_env_dir/bin/python3" "$src_dir/tools/$1" >"$dst"
-    chmod +x "$dst"
-  else
-    chmod +x "$src_dir/tools/$1"
-    ln -s -f "$src_dir/tools/$1" "$dst"
-  fi
-}
-
-#--------------------------------------------------------------------
-
-echo "==== Installing required tools for $env_name ===="
-
-use_defaults=0
-global_install=0
-bsp_version=""
-home_dir=$(getent passwd "$(id -u)" | cut -d: -f6)
-bin_dir="$home_dir/.local/bin"
-install_root="$home_dir/.$env_name"
-root_given=0
-src_dir=$this_dir
-[[ $EUID -eq 0 ]] && sudo="" || sudo="sudo"
-
-# Possible command parameters
-for arg in "$@"; do
-  case "$arg" in
-    --use_defaults) use_defaults=1 ;;
-    --global)
-      if [[ $EUID -ne 0 ]]; then
-        [[ -f "$this_dir/$mk_name" ]] || error "Global installation must be started as root, i.e. via sudo"
-        # Global install as root
-        exec sudo "$(realpath "$0")" "$@"
-      fi
-      global_install=1
-      bin_dir=/usr/local/bin
-      install_root=/opt/$env_name
-      echo "Global installation will be made"
-      ;;
-    --root=*) install_root="${arg#*=}"; root_given=1 ;;
-    --bin_dir=*) bin_dir="${arg#*=}" ;;
-    --bsp=*) bsp_version="${arg#*=}" ;;
-    *) error "Unknown option $arg" ;;
-  esac
-done
-
-if [[ $global_install -eq 0 && $root_given -eq 0 ]]; then
-  install_root="$(prompt "Installation root directory" "$install_root")"
-fi
-install_root="${install_root/#\~/$home_dir}"
-[[ -n "$bsp_version" ]] || bsp_version="$(prompt "Adafruit BSP version, tag or branch" "master")"
-
-SECONDS=0
-echo "Checking required system tools..."
-missing=()
-for item in "${required[@]}"; do
-  in_path "${item%%:*}" || missing+=("${item#*:}")
-done
-# The Python virtual environment module is a separate package
-python3 -c "import venv, ensurepip" 2>/dev/null || missing+=("python3-venv")
-if [[ ${#missing[@]} -gt 0 ]]; then
-  echo "  Installing: ${missing[*]}"
-  [[ -z "$sudo" ]] || echo "  Admin rights are required for this"
-  silent_command $sudo apt-get update
-  export DEBIAN_FRONTEND="noninteractive"
-  silent_command $sudo apt-get install -y "${missing[@]}"
-fi
-if [[ $EUID -ne 0 ]] && ! id -nG | tr ' ' '\n' | grep -qx dialout; then
-  echo "  Adding user to the dialout group for serial port access (requires new login)"
-  $sudo usermod -a -G dialout "$(whoami)"
-fi
-
-mkdir -p "$install_root"
-install_root=$(cd "$install_root" && pwd)
-if [[ ! -f "$this_dir/$mk_name" ]] || [[ $global_install -eq 1 ]]; then
-  # Not started from a cloned repo. Get the files and put the installed tools in a subdirectory
-  src_dir=$install_root
-  install_root=$install_root/inst_tools
-  mkdir -p "$install_root"
-  if [[ -f "$this_dir/$mk_name" ]]; then
-    echo "Copying $env_name..."
-    src_version=$(git -C "$this_dir" describe --tags --always --dirty 2>/dev/null)
-    cp -r "$this_dir"/. "$src_dir/"
-    rm -rf "$src_dir/.git" "$src_dir/setup.mk"
-  else
-    tmp_dir=$(mktemp -d)
-    echo "Downloading $env_name from GitHub..."
-    silent_command git clone -q "https://github.com/plerup/$env_name.git" "$tmp_dir/$env_name"
-    src_version=$(git -C "$tmp_dir/$env_name" describe --tags --always 2>/dev/null)
-    rm -rf "$tmp_dir/$env_name/.git"
-    cp -r "$tmp_dir/$env_name"/. "$src_dir/"
-    rm -rf "$tmp_dir"
-  fi
-  # There is no git information in the copy, so save the version for the builds
-  echo "${src_version:-Unknown}" >"$src_dir/version.txt"
-fi
-
-echo "Downloading from GitHub into $install_root ..."
-git_clone adafruit/Adafruit_nRF52_Arduino "${bsp_version/#master/}" --recurse-submodules --shallow-submodules
-# Only the header files of CMSIS are needed
-git_clone ARM-software/CMSIS_5 "$cmsis_version" --filter=blob:none --sparse
-silent_command git -C "$install_root/CMSIS_5" sparse-checkout set CMSIS/Core/Include CMSIS/DSP/Include
-
-echo "Downloading bootloader images ($bl_version)..."
-bl_dir="$install_root/bootloader"
-rm -rf "$bl_dir"
-mkdir -p "$bl_dir"
-silent_command wget -q "$bl_url" -O "$bl_dir/bootloaders.zip"
-silent_command unzip -q -o -d "$bl_dir" "$bl_dir/bootloaders.zip"
-rm -f "$bl_dir/bootloaders.zip"
-
-gcc_dir="$install_root/$gcc_version"
-if [[ -x "$gcc_dir/bin/arm-none-eabi-gcc" && ! -L "$gcc_dir" ]]; then
-  echo "GCC is already installed"
-else
-  echo "Downloading and unpacking GCC..."
-  rm -rf "$install_root"/gcc-arm-none-eabi*
-  gcc_tar="$install_root/$gcc_version.tar.bz2"
-  silent_command wget -q "$gcc_url" -O "$gcc_tar"
-  silent_command tar -xjf "$gcc_tar" -C "$install_root"
-  rm -f "$gcc_tar"
-fi
-
-echo "Installing..."
-echo "  Python requirements"
-py_env_dir="$install_root/python_env"
-silent_command python3 -m venv "$py_env_dir"
-silent_command "$py_env_dir/bin/pip" -qq install $py_modules
-if in_path code; then
-  echo "  VS Code debug extension"
-  code --install-extension marus25.cortex-debug >"$cmd_out" 2>&1 || echo "  * Failed to install the Cortex-Debug extension"
-fi
-
-echo "  Creating command line commands ($bin_dir)"
-[[ -d "$bin_dir" ]] && bin_present=1 || bin_present=0
-mkdir -p "$bin_dir"
-create_command anrfmake
-create_command anrfpath
-create_command anrfscan 1
-create_command anrfuart 1
-create_command anrfdfu 1
-
-printf "%s\n" \
-  "# $env_name setup information, generated by the install script" \
-  "INSTALL_ROOT = $install_root" \
-  "PATH := $py_env_dir/bin:\$(PATH)" \
-  >"$src_dir/setup.mk"
-
-echo
-echo "==== Installation completed ===="
-printf "Used time: %02d:%02d\n" "$(((SECONDS % 3600) / 60))" "$((SECONDS % 60))"
-echo "Test with: anrfmake DEMO=1"
-if ! in_path nrfjprog; then
-  echo "Note: Segger J-Link probes require the Nordic command line tools (nrfjprog) or openocd."
-  echo "      nrfjprog was not found, openocd will be used."
-fi
-case ":$PATH:" in
-  *":$bin_dir:"*) ;;
-  *)
-    if [[ $bin_present -eq 0 ]]; then
-      echo "Run \"source ~/.profile\" or log in again to enable the anrf commands in this command window"
-    else
-      echo "Note: $bin_dir is not in PATH"
+  # The minimum required for starting the installation
+  local missing=()
+  command -v git >/dev/null 2>&1 || missing+=("git")
+  command -v python3 >/dev/null 2>&1 || missing+=("python3")
+  python3 -c "import venv, ensurepip" 2>/dev/null || missing+=("python3-venv")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "Installing: ${missing[*]}"
+    local sudo=""
+    if [[ $EUID -ne 0 ]]; then
+      echo "Admin rights are required for this"
+      sudo="sudo"
     fi
-    ;;
-esac
+    $sudo apt-get -qq update
+    $sudo env DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "${missing[@]}" >/dev/null
+  fi
+
+  if [[ -f "$this_dir/$env_name.mk" && -f "$this_dir/install.py" ]]; then
+    exec python3 "$this_dir/install.py" "$@"
+  fi
+
+  # Not started from a cloned repo
+  tmp_dir=$(mktemp -d)
+  trap 'rm -rf "$tmp_dir"' EXIT
+  echo "Downloading $env_name from GitHub..."
+  git clone -q "https://github.com/plerup/$env_name.git" "$tmp_dir/$env_name"
+  python3 "$tmp_dir/$env_name/install.py" --downloaded "$@"
+}
+
+main "$@"
+exit

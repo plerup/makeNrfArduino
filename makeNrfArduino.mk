@@ -10,13 +10,25 @@
 #
 #====================================================================================
 
+# On Windows a native make is used together with the shell and Unix commands of Git for Windows
+ifeq ($(OS),Windows_NT)
+  WINDOWS = 1
+  SHELL := sh.exe
+  # All paths are in Windows format (C:/...), stop the shell from converting arguments
+  export MSYS_NO_PATHCONV = 1
+  export MSYS2_ARG_CONV_EXCL = *
+  USER_HOME := $(subst \,/,$(USERPROFILE))
+  ARDUINO_LIBS ?= $(USER_HOME)/Documents/Arduino/libraries
+endif
+
 START_TIME := $(shell date +%s)
 __THIS_FILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 __THIS_DIR := $(dir $(__THIS_FILE))
 TOOLS_DIR := $(__THIS_DIR)tools
 ENV_NAME := makeNrfArduino
 CONFIG_NAME = config.mk
-CMD_DEFINES := $(strip $(foreach par,$(shell tr "\0" " " </proc/$$PPID/cmdline),$(if $(findstring =,$(par)),$(par),)))
+# Variables given on the command line
+CMD_DEFINES := $(strip $(MAKEOVERRIDES))
 SUB_MAKE = +make -f $(__THIS_FILE) $(CMD_DEFINES)
 PYTHON ?= python3
 
@@ -26,6 +38,7 @@ git_description = $(shell git -C  $(1) describe --tags --always --dirty 2>/dev/n
 time_string = $(shell date +$(1))
 do_flash = $(SUB_MAKE) FLASH_FILE=$1 flash_file
 do_flash_ada = $(SUB_MAKE) FLASH_FILE=$1 flash_file_ada
+HEX_TOOL = $(PYTHON) $(TOOLS_DIR)/hex_tool.py
 check_file = if [ ! -f  "$1" ]; then echo $2 && exit 1; fi;
 check_port = if [ ! "$1" ]; then echo No $2 port defined or available && exit 1; fi;
 calc = $(shell printf "0x%0X" $$(($1)))
@@ -37,6 +50,8 @@ do_crop_hex = $(SUB_MAKE) crop_hex CROP_SRC=$1 CROP_DST=$2 CROP_START=$(call cal
 # Arduino BSP (Board Support Package)
 INSTALL_ROOT ?= $(HOME)/dev_tools/adafruit_nrf
 DEV_TOOLS_ROOT ?= $(INSTALL_ROOT)
+# Directory for build and log files
+TMP_DIR ?= $(if $(WINDOWS),$(INSTALL_ROOT)/tmp,/tmp)
 GCC_ROOT ?= $(DEV_TOOLS_ROOT)/gcc_arm
 GCC_BIN ?= $(firstword $(wildcard $(GCC_ROOT)/bin $(GCC_ROOT)/gcc-arm*/bin $(DEV_TOOLS_ROOT)/gcc-arm*/bin))
 # GCC itself reads GCC_ROOT from the environment, keep it away from the compiler
@@ -135,7 +150,7 @@ ifeq ($(suffix $(SKETCH)),.ino)
   SRC_FILES += $(SKETCH_CPP)
 endif
 MAIN_NAME ?= $(basename $(notdir $(SKETCH)))
-BUILD_DIR ?= /tmp/nrf_build/$(MAIN_NAME)_$(BOARD)
+BUILD_DIR ?= $(TMP_DIR)/nrf_build/$(MAIN_NAME)_$(BOARD)
 MAIN_ELF = $(BUILD_DIR)/$(MAIN_NAME).elf
 MAIN_HEX = $(BUILD_DIR)/$(MAIN_NAME).hex
 MAIN_BIN = $(BUILD_DIR)/$(MAIN_NAME).bin
@@ -214,7 +229,7 @@ NRF_VERSION := $(call git_description,$(NRF_ROOT))
 IGNORE_STATE ?= $(if $(filter-out $(MAKECMDGOALS), build),1,)
 ifeq ($(IGNORE_STATE),)
   STATE_LOG := $(BUILD_DIR)/state.txt
-  STATE_INF :=  $(CMD_DEFINES) $(SRC_GIT_VERSION) $(NRF_VERSION)
+  STATE_INF := $(sort $(CMD_DEFINES)) $(SRC_GIT_VERSION) $(NRF_VERSION)
   # Ignore variables that don't affect the build result
   STATE_INF := $(filter-out MONITOR_PORT=% UPLOAD_PORT=% DFU_ADDR=% VERBOSE=% PROG_HW=% SEGGER_SNR=% STLINK_SNR=%,$(STATE_INF))
   PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(shell cat $(STATE_LOG)),$(STATE_INF))
@@ -222,7 +237,7 @@ ifeq ($(IGNORE_STATE),)
     $(info * Build state has changed, doing a full rebuild *)
     MAKEFLAGS += -B
   endif
-  STATE_SAVE := $(shell mkdir -p $(BUILD_DIR) ; echo -n '$(STATE_INF)' >$(STATE_LOG))
+  STATE_SAVE := $(shell mkdir -p $(BUILD_DIR) ; printf '%s' '$(STATE_INF)' >$(STATE_LOG))
   BUILD_THREADS ?= $(shell nproc)
   MAKEFLAGS += -j $(BUILD_THREADS)
 endif
@@ -375,11 +390,17 @@ flash_uf2:
 crop_hex: $(BUILD_DIR)
 	$(call check_file,$(CROP_SRC),File not found: $(CROP_SRC))
 	echo "Extracting $(CROP_START) -> $(CROP_END) from $(notdir $(CROP_SRC))"
-	srec_cat $(CROP_SRC) -Intel -crop $(CROP_START) $(CROP_END) -o $(CROP_DST) -Intel
+	$(HEX_TOOL) crop $(CROP_DST) $(CROP_SRC) $(CROP_START) $(CROP_END)
 
 # Adafruit bootloader upload port, the most recently connected one is used as default
 ifndef UPLOAD_PORT
+ ifdef WINDOWS
+  # There is no connection order on Windows. A port is only selected when there is a single candidate,
+  # preferably with the USB vendor id of the board. Not looked up until it is needed
+  UPLOAD_PORT = $(eval UPLOAD_PORT := $(shell $(PYTHON) $(TOOLS_DIR)/wait_serial.py --now $(PORT_DEF) $(USB_VID)))$(UPLOAD_PORT)
+ else
   UPLOAD_PORT := $(shell ls -1tr /dev/tty$(PORT_DEF)* 2>/dev/null | tail -1)
+ endif
   # The monitor waits for any port of the right type to show up
   MONITOR_PORT ?= $(PORT_DEF)
 endif
@@ -389,7 +410,7 @@ MONITOR_PORT ?= $(UPLOAD_PORT)
 MONITOR_SPEED ?= $(UPLOAD_SPEED)
 # Exit character for the monitor, default is ctrl-C
 MONITOR_EXIT_CHAR ?= 3
-WAIT_SERIAL = $(PYTHON) $(TOOLS_DIR)/wait_serial.py $(MONITOR_PORT)
+WAIT_SERIAL = $(PYTHON) $(TOOLS_DIR)/wait_serial.py "$(MONITOR_PORT)" $(USB_VID)
 MONITOR_COM ?= $(PYTHON) $(TOOLS_DIR)/miniterm.py --exit-char $(MONITOR_EXIT_CHAR)
 
 # Nordic Softdevice/Bootloader files
@@ -437,8 +458,8 @@ endif
 
 # Openocd is used for stlink, for gdb and for dumping flash
 OOCD_COM = openocd -f interface/$(OOCD_CFG).cfg $(OOCD_PARAMS) -f target/nrf52.cfg
-OOCD_LOG = /tmp/$(ENV_NAME)_openocd.log
-OOCD_PID = /tmp/$(ENV_NAME)_openocd.pid
+OOCD_LOG = $(TMP_DIR)/$(ENV_NAME)_openocd.log
+OOCD_PID = $(TMP_DIR)/$(ENV_NAME)_openocd.pid
 OOCD_TAIL = >$(OOCD_LOG) 2>&1 || (cat $(OOCD_LOG) && exit 1)
 POST_FLASH ?= $(if $(REGOUT0_ADDR),mww 0x4001E504 1; mww $(REGOUT0_ADDR) $(REGOUT0_VAL); mww 0x4001E504 0;,)
 FLASH_PROG = $(OOCD_COM) -c "debug_level 0" -c "program $1 verify; $(POST_FLASH) reset; exit" $(OOCD_TAIL)
@@ -476,11 +497,7 @@ BOOTLOADER_SETTINGS_FILE = $(BUILD_DIR)/bootloader_settings.hex
 $(BOOTLOADER_SETTINGS_FILE): FORCE
 	$(call check_file,$(MAIN_BIN),Application has not been built)
 	$(eval SET_START := $(call calc,$(FLASH_SIZE)-0x1000))
-	$(eval SIZ_START := $(call calc,$(SET_START)+8))
-	$(eval SIZ_END := $(call calc,$(SIZ_START)+4))
-	srec_cat $(__THIS_DIR)/bootloader_settings.bin -binary -offset $(SET_START) -E $(SIZ_START) $(SIZ_END) \
-	         -generate $(SIZ_START) $(SIZ_END) -CONSTant_Little_Endian $(shell stat -c %s "$(MAIN_BIN)") 4 \
-					 -o $(BOOTLOADER_SETTINGS_FILE) -Intel
+	$(HEX_TOOL) settings $(BOOTLOADER_SETTINGS_FILE) $(__THIS_DIR)bootloader_settings.bin $(SET_START) $(MAIN_BIN)
 
 FORCE:
 
@@ -492,7 +509,7 @@ LAST_FLASH = $(BUILD_DIR)/last_flash
 APP_FLASH_HEX = $(BUILD_DIR)/$(MAIN_NAME)_flash.hex
 flash_app: $(BOOTLOADER_SETTINGS_FILE)
 ifndef NO_BOOTLOADER_SETTINGS
-	srec_cat $(BOOTLOADER_SETTINGS_FILE) -Intel $(MAIN_HEX) -Intel -o $(APP_FLASH_HEX) -Intel
+	$(HEX_TOOL) merge $(APP_FLASH_HEX) $(BOOTLOADER_SETTINGS_FILE) $(MAIN_HEX)
 	$(call do_flash,$(APP_FLASH_HEX))
 else
 	$(call do_flash,$(MAIN_HEX))
@@ -553,12 +570,10 @@ else
 	$(OOCD_COM) -c "init; dump_image $(FLASH_BIN) $(DUMP_ADDR) $(DUMP_SIZE); exit" $(OOCD_TAIL)
 ifndef NO_UICR
 	echo Adding UICR \($(UICR_ADDR) - $(UICR_SIZE)\)...
-	$(eval UICR_OP = $(UICR_BIN) -binary -offset $(UICR_ADDR))
+	$(eval UICR_OP = $(UICR_BIN) $(UICR_ADDR))
 	$(OOCD_COM) -c "init; dump_image $(UICR_BIN) $(UICR_ADDR) $(UICR_SIZE); exit" $(OOCD_TAIL)
 endif
-	srec_cat $(FLASH_BIN) -binary -offset $(DUMP_ADDR) \
-	         $(UICR_OP) \
-					 -o $(FLASH_FILE) -Intel
+	$(HEX_TOOL) bin2hex $(FLASH_FILE) $(FLASH_BIN) $(DUMP_ADDR) $(UICR_OP)
 	-rm -f $(FLASH_BIN)
 	-rm -f $(UICR_BIN)
 endif
@@ -590,7 +605,11 @@ list_segger:
 
 # Show connected stlink units
 list_stlink:
+ifdef WINDOWS
+	$(PYTHON) $(TOOLS_DIR)/list_stlink.py
+else
 	st-info --probe | sed -n 's/^ *serial: *//p'
+endif
 
 rebuild:
 	$(SUB_MAKE) clean
@@ -632,14 +651,22 @@ run:
 
 # Flashing via Adafruit bootloader
 # Native USB boards enter DFU by a 1200 baud touch, others are reset via DTR by nrfutil
-DFU_ENTER ?= $(if $(NO_USB),--singlebank,--touch 1200)
+# On Windows the port gets another name in bootloader mode, which nrfutil can't handle
+DFU_TOUCH_TOOL ?= $(if $(NO_USB),,$(WINDOWS))
+DFU_ENTER ?= $(if $(NO_USB),--singlebank,$(if $(DFU_TOUCH_TOOL),,--touch 1200))
 # The device name is used for the port, a /dev/serial/by-id name can be another one in bootloader mode
 flash_file_ada: $(FLASH_FILE)
 	$(call check_port,$(UPLOAD_PORT),upload)
 	$(call check_file,$(FLASH_FILE),Flash zip file not found: $(FLASH_FILE))
-	$(eval FLASH_COM ?= $(ADFRUIT_NRFUTIL) --verbose dfu serial -p $(shell readlink -f "$(UPLOAD_PORT)") -b $(UPLOAD_SPEED) $(DFU_ENTER) -pkg)
+	$(eval FLASH_PORT := $(if $(WINDOWS),$(UPLOAD_PORT),$(shell readlink -f "$(UPLOAD_PORT)")))
 	echo Flashing: \"$(FLASH_FILE)\" via bootloader ...
+ifneq ($(DFU_TOUCH_TOOL),)
+	port=$$($(PYTHON) $(TOOLS_DIR)/enter_dfu.py $(FLASH_PORT)) || exit 1; \
+	  $(ADFRUIT_NRFUTIL) --verbose dfu serial -p $$port -b $(UPLOAD_SPEED) $(DFU_ENTER) -pkg $(FLASH_FILE)
+else
+	$(eval FLASH_COM ?= $(ADFRUIT_NRFUTIL) --verbose dfu serial -p $(FLASH_PORT) -b $(UPLOAD_SPEED) $(DFU_ENTER) -pkg)
 	$(FLASH_COM) $(FLASH_FILE)
+endif
 
 flash_ada:
 	$(SUB_MAKE) build
@@ -671,16 +698,16 @@ hex_all: $(MAIN_HEX) $(BOOTLOADER_SETTINGS_FILE) $(SD_HEX) $(BOOTLOADER_FILE)
 ifneq ($(BOOTLOADER_FILE),)
 	$(eval SD_FILE = $(BUILD_DIR)/softdevice.hex)
 	$(call do_crop_hex,$(SD_HEX),$(SD_FILE),0,$(FLASH_SIZE)/2)
-	srec_cat $(SD_FILE) -Intel $(MAIN_HEX) -Intel $(BOOTLOADER_FILE) -Intel $(BOOTLOADER_SETTINGS_FILE) -Intel -o $(ALL_HEX_FILE) -Intel
+	$(HEX_TOOL) merge $(ALL_HEX_FILE) $(SD_FILE) $(MAIN_HEX) $(BOOTLOADER_FILE) $(BOOTLOADER_SETTINGS_FILE)
 else
-	srec_cat $(SD_HEX) -Intel $(MAIN_HEX) -Intel $(BOOTLOADER_SETTINGS_FILE) -Intel -o $(ALL_HEX_FILE) -Intel
+	$(HEX_TOOL) merge $(ALL_HEX_FILE) $(SD_HEX) $(MAIN_HEX) $(BOOTLOADER_SETTINGS_FILE)
 endif
 
 # Visual Studio Code
 # Generates IntelliSense, build task and debug configurations and then starts VS Code
 vscode:
 	$(SUB_MAKE) build
-	$(PYTHON) $(TOOLS_DIR)/vscode.py -n "$(MAIN_NAME)" -m "make -f $(__THIS_FILE) $(CMD_DEFINES)" -w "$(VS_CODE_DIR)" \
+	$(PYTHON) $(TOOLS_DIR)/vscode.py -n "$(MAIN_NAME)" -m "$(if $(WINDOWS),anrfmake,make -f $(__THIS_FILE)) $(CMD_DEFINES)" -w "$(VS_CODE_DIR)" \
 	          -b "$(OOCD_CFG)" -o "$(MAIN_ELF)" $(if $(filter 0,$(VS_CODE_LAUNCH)),-x,) -- $(CC) $(CFLAGS) $(C_INCLUDES)
 
 # Show used files, include directories and compilation defines

@@ -1,0 +1,4 @@
+# The shell and make can't handle Windows line endings
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bin binary

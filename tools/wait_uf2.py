@@ -2,17 +2,40 @@
 #
 # Wait for the drive of a UF2 bootloader to be mounted and print its path.
 # An optional parameter limits the search to mount points containing that string.
+# On Windows it is compared with the drive letter and the volume label.
 #
 # This file is part of makeNrfArduino
 #
 
 from os.path import exists, join
-from sys import argv, exit, stderr
+from sys import argv, exit, stderr, platform
 from time import sleep
 
 INFO_FILE = "INFO_UF2.TXT"
 
+def uf2_drives_windows(match):
+    import ctypes
+    DRIVE_REMOVABLE = 2
+    SEM_FAILCRITICALERRORS = 1
+    kernel = ctypes.windll.kernel32
+    # No system dialogs for empty card readers
+    kernel.SetErrorMode(SEM_FAILCRITICALERRORS)
+    drives = []
+    mask = kernel.GetLogicalDrives()
+    for ind in range(26):
+        drive = chr(ord("A") + ind) + ":"
+        if not mask & (1 << ind) or kernel.GetDriveTypeW(drive + "\\") != DRIVE_REMOVABLE:
+            continue
+        if exists(drive + "\\" + INFO_FILE):
+            label = ctypes.create_unicode_buffer(261)
+            kernel.GetVolumeInformationW(drive + "\\", label, len(label), None, None, None, None, 0)
+            if match.upper() in drive or match in label.value:
+                drives.append(drive)
+    return drives
+
 def uf2_drives(match):
+    if platform == "win32":
+        return uf2_drives_windows(match)
     drives = []
     with open("/proc/mounts") as f:
         for line in f:

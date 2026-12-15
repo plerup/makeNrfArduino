@@ -14,6 +14,7 @@
 #
 #====================================================================================
 
+import shlex
 import socket
 import subprocess
 import sys
@@ -110,7 +111,7 @@ def rtt_monitor_jlink(args):
 
 def rtt_monitor_openocd(args):
     print("--- Starting RTT server...")
-    server = subprocess.Popen(args.server, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    server = subprocess.Popen(shlex.split(args.server), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     server_log = []
     threading.Thread(target=lambda: server_log.extend(iter(server.stdout.readline, "")), daemon=True).start()
     sock = None

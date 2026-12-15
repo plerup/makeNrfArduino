@@ -27,7 +27,7 @@ CONFIG_DIR_NAME = ".vscode"
 def find_dir_upwards(match, start):
     home = os.path.expanduser("~")
     path = os.path.abspath(start)
-    while path not in ("/", home):
+    while path not in (os.path.dirname(path), home):
         test = os.path.join(path, match)
         if os.path.exists(test):
             return test
@@ -39,7 +39,13 @@ def find_dir_upwards(match, start):
 def with_home_var(item):
     # Make the generated files independent of the actual user
     home = os.path.expanduser("~")
-    return json.loads(json.dumps(item).replace(home, "${env:HOME}"))
+    text = json.dumps(item)
+    if sys.platform == "win32":
+        for form in (json.dumps(home)[1:-1], home.replace("\\", "/")):
+            text = text.replace(form, "${env:USERPROFILE}")
+    else:
+        text = text.replace(home, "${env:HOME}")
+    return json.loads(text)
 
 #--------------------------------------------------------------------
 
@@ -161,7 +167,8 @@ insert_or_replace(f"{config_dir}/launch.json", {"version": "0.2.0", "configurati
 
 if args.no_launch:
     sys.exit(0)
-if not shutil.which("code"):
+code_com = shutil.which("code")
+if not code_com:
     sys.exit("* VS Code (code) was not found in the path, not started")
 
 # Launch Visual Studio Code
@@ -169,4 +176,4 @@ target = proj_file or workspace_dir
 print(f"Starting VS Code - {target} ...")
 # Remove all MAKE variables to avoid conflict when building inside VS Code
 env = {name: value for name, value in os.environ.items() if not name.startswith("MAKE")}
-subprocess.run(["code", target], env=env)
+subprocess.run([code_com, target], env=env)
