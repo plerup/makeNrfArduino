@@ -110,14 +110,21 @@ def remove_dir(path):
 #--------------------------------------------------------------------
 
 def download(url, dst, sha256=None):
-    try:
-        with urllib.request.urlopen(url, timeout=60) as resp, open(dst, "wb") as f:
-            shutil.copyfileobj(resp, f, 1 << 20)
-            size = resp.headers.get("Content-Length")
-    except OSError as e:
-        error(f"Failed to download {url}: {e}")
-    if size and int(size) != os.path.getsize(dst):
-        error(f"Incomplete download of {url}")
+    curl = os.path.join(os.environ.get("SystemRoot", ""), "System32", "curl.exe")
+    if WINDOWS and os.path.exists(curl):
+        # Python only knows the root certificates which Windows has already fetched
+        res = subprocess.run([curl, "-fsSL", "--retry", "3", "--connect-timeout", "60", "-o", dst, url])
+        if res.returncode:
+            error(f"Failed to download {url}")
+    else:
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp, open(dst, "wb") as f:
+                shutil.copyfileobj(resp, f, 1 << 20)
+                size = resp.headers.get("Content-Length")
+        except OSError as e:
+            error(f"Failed to download {url}: {e}")
+        if size and int(size) != os.path.getsize(dst):
+            error(f"Incomplete download of {url}")
     if sha256:
         with open(dst, "rb") as f:
             if hashlib.sha256(f.read()).hexdigest() != sha256:
