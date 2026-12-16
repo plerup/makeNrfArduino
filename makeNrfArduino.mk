@@ -276,7 +276,16 @@ else
 endif
 CFLAGS += $(CFLAGS_EXTRA)
 # Include list
-C_INCLUDES := $(foreach dir, $(INC_DIRS),-I$(dir))
+INC_OPTIONS := $(foreach dir, $(INC_DIRS),-I$(dir))
+ifdef WINDOWS
+  # The shell only accepts about 8000 characters from make, long lists are given to gcc in files
+  INC_FILE = $(BUILD_DIR)/includes.rsp
+  C_INCLUDES = @$(INC_FILE)
+  long_list = $(file >$(BUILD_DIR)/$1.rsp,$2)@$(BUILD_DIR)/$1.rsp
+else
+  C_INCLUDES := $(INC_OPTIONS)
+  long_list = $2
+endif
 
 # Assembler options
 ASMFLAGS += $(CFLAGS)
@@ -311,7 +320,7 @@ ifdef USER_RULES
 endif
 
 # Compilation rules
-ENV_DEP = $(MAKEFILE_LIST) | $(BUILD_DIR) $(GEN_H_FILES)
+ENV_DEP = $(MAKEFILE_LIST) | $(BUILD_DIR) $(GEN_H_FILES) $(INC_FILE)
 $(BUILD_DIR)/%.c$(OBJ_EXT): %.c $(ENV_DEP)
 	echo  CC $(<F)
 	$(CCACHE) $(CC) $(CFLAGS) $(C_INCLUDES) $($(<F)_CFLAGS) --std=gnu11 $(realpath $<) -o $@
@@ -331,6 +340,11 @@ VPATH += $(sort $(dir $(CORE_SRC)) $(dir $(SRC_FILES)))
 $(BUILD_DIR):
 	mkdir -p $@
 
+ifdef WINDOWS
+$(INC_FILE): FORCE | $(BUILD_DIR)
+	$(file >$@,$(INC_OPTIONS))
+endif
+
 clean: $(BUILD_DIR)
 	@echo Removing all build files
 	rm -f $(BUILD_DIR)/*
@@ -338,7 +352,7 @@ clean: $(BUILD_DIR)
 $(CORE_LIB): $(CORE_OBJ)
 	@echo Creating core archive
 	rm -f $@
-	$(CORE_LIB_COM) $^
+	$(CORE_LIB_COM) $(call long_list,core,$^)
 
 # Link the main executable
 $(MAIN_HEX): $(CORE_LIB) $(OBJ_FILES) $(LDFILE)
@@ -347,7 +361,7 @@ $(MAIN_HEX): $(CORE_LIB) $(OBJ_FILES) $(LDFILE)
 	@echo 	'#include <buildinfo.h>' >$(BUILD_INFO_CPP)
 	@echo '_tBuildInfo _BuildInfo = {"$(BUILD_DATE)","$(BUILD_TIME)","$(SRC_GIT_VERSION)","$(NRF_VERSION)"};' >>$(BUILD_INFO_CPP)
 	$(CPP) $(CFLAGS) $(C_INCLUDES) $(BUILD_INFO_CPP) -o $(BUILD_INFO_OBJ)
-	$(CC) $(LDFLAGS) -Wl,-Map,$(BUILD_DIR)/$(MAIN_NAME).map  -o $(MAIN_ELF) $(OBJ_FILES) $(BUILD_INFO_OBJ) -Wl,--start-group -lm $(CORE_LIB) $(LD_LIBS) -Wl,--end-group
+	$(CC) $(LDFLAGS) -Wl,-Map,$(BUILD_DIR)/$(MAIN_NAME).map  -o $(MAIN_ELF) $(call long_list,objects,$(OBJ_FILES)) $(BUILD_INFO_OBJ) -Wl,--start-group -lm $(CORE_LIB) $(LD_LIBS) -Wl,--end-group
 	$(GCC_BIN)/arm-none-eabi-objcopy -O ihex $(MAIN_ELF) $(MAIN_HEX)
 	$(GCC_BIN)/arm-none-eabi-objcopy -O binary $(MAIN_ELF) $(MAIN_BIN)
 	$(ADFRUIT_NRFUTIL) dfu genpkg --dev-type 0x0052 --sd-req $(SD_REQ) --application $(MAIN_HEX) $(MAIN_ZIP)
@@ -357,7 +371,7 @@ $(MAIN_HEX): $(CORE_LIB) $(OBJ_FILES) $(LDFILE)
 
 # Run compiler preprocessor to get full expanded source for a file
 PREPROC_FLAGS = $(filter-out -c -MMD,$(CFLAGS)) $(C_INCLUDES) -E
-preproc: | $(BUILD_DIR) $(GEN_H_FILES)
+preproc: | $(BUILD_DIR) $(GEN_H_FILES) $(INC_FILE)
 ifeq ($(SRC_FILE),)
 	$(error SRC_FILE must be defined)
 endif
@@ -717,8 +731,10 @@ ifndef LIST_ALL
 	$(eval INC_DIRS := $(sort $(filter-out $(NRF_ROOT)%,$(INC_DIRS))))
 	$(eval SRC_FILES := $(sort $(filter-out $(NRF_ROOT)%,$(SRC_FILES))))
 endif
-	printf '%s\n' "===== Include directories =====" $(INC_DIRS)  "===== Source files =====" $(SRC_FILES) \
-	      "===== Compilation defines =====" $(filter -D%,$(CFLAGS))
+	$(info ===== Include directories =====)$(foreach f,$(INC_DIRS),$(info $(f)))
+	$(info ===== Source files =====)$(foreach f,$(SRC_FILES),$(info $(f)))
+	$(info ===== Compilation defines =====)$(foreach f,$(filter -D%,$(CFLAGS)),$(info $(f)))
+	@:
 
 # Include all available dependencies
 -include $(wildcard $(BUILD_DIR)/*$(DEP_EXT))

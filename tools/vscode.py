@@ -108,6 +108,11 @@ defines = []
 includes = []
 while compile_args:
     arg = compile_args.pop(0)
+    if arg.startswith("@") and os.path.exists(arg[1:]):
+        # File with further arguments
+        with open(arg[1:]) as f:
+            compile_args[:0] = f.read().split()
+        continue
     if arg in ("-D", "-I") and compile_args:
         arg += compile_args.pop(0)
     if arg.startswith("-D"):
