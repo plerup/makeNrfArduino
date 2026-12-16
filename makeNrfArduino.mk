@@ -503,7 +503,7 @@ endif
 
 flash_file:
 	$(call check_file,$(FLASH_FILE),Flash file not found: $(FLASH_FILE))
-	echo Flashing: \"$(FLASH_FILE)\" ...
+	echo "Flashing: \"$(FLASH_FILE)\" ..."
 	$(call FLASH_PROG,$(FLASH_FILE))
 
 # Bootloader settings are needed when flashing outside of Adafruit bootloader
@@ -575,13 +575,13 @@ flash_all:
 # nrfjprog reads the complete flash. Openocd does not recognize all J-Link versions
 dump_flash: $(BUILD_DIR)
 ifeq ($(PROG_HW)_$(SEGGER_TOOL)_$(DUMP_ADDR)$(DUMP_SIZE),segger_nrfjprog_)
-	echo Saving flash to: \"$(FLASH_FILE)\" ...
+	echo "Saving flash to: \"$(FLASH_FILE)\" ..."
 	rm -f "$(FLASH_FILE)"
 	$(NRFJPROG) --readcode $(if $(NO_UICR),,--readuicr) "$(FLASH_FILE)"
 else
 	$(eval DUMP_ADDR ?= 0)
 	$(eval DUMP_SIZE ?= $(FLASH_SIZE))
-	echo Saving flash to: \"$(FLASH_FILE)\" \($(DUMP_ADDR) - $(DUMP_SIZE)\)...
+	echo "Saving flash to: \"$(FLASH_FILE)\" ($(DUMP_ADDR) - $(DUMP_SIZE))..."
 	$(OOCD_COM) -c "init; dump_image $(FLASH_BIN) $(DUMP_ADDR) $(DUMP_SIZE); exit" $(OOCD_TAIL)
 ifndef NO_UICR
 	echo Adding UICR \($(UICR_ADDR) - $(UICR_SIZE)\)...
@@ -674,7 +674,7 @@ flash_file_ada: $(FLASH_FILE)
 	$(call check_port,$(UPLOAD_PORT),upload)
 	$(call check_file,$(FLASH_FILE),Flash zip file not found: $(FLASH_FILE))
 	$(eval FLASH_PORT := $(if $(WINDOWS),$(UPLOAD_PORT),$(shell readlink -f "$(UPLOAD_PORT)")))
-	echo Flashing: \"$(FLASH_FILE)\" via bootloader ...
+	echo "Flashing: \"$(FLASH_FILE)\" via bootloader ..."
 ifneq ($(DFU_TOUCH_TOOL),)
 	port=$$($(PYTHON) $(TOOLS_DIR)/enter_dfu.py $(FLASH_PORT)) || exit 1; \
 	  $(ADFRUIT_NRFUTIL) --verbose dfu serial -p $$port -b $(UPLOAD_SPEED) $(DFU_ENTER) -pkg $(FLASH_FILE)
