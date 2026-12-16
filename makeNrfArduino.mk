@@ -207,7 +207,8 @@ INC_DIRS += $(CORE_DIR)/freertos/Source/include $(CORE_DIR)/freertos/config $(CO
 INC_DIRS += $(DEV_TOOLS_ROOT)/CMSIS_5/CMSIS/Core/Include $(CORE_DIR)/freertos/portable/CMSIS/nrf52
 INC_DIRS += $(CORE_DIR)/sysview/Config $(CORE_DIR)/sysview/SEGGER
 INC_DIRS += $(CORE_DIR) $(BOARD_DIR) $(BUILD_DIR)
-INC_DIRS += $(sort $(dir $(SRC_FILES)))
+# The midi.h of TinyUSB would on Windows be taken for the MIDI.h of the Arduino MIDI library
+INC_DIRS += $(filter-out %/Adafruit_TinyUSB_Arduino/src/class/midi/,$(sort $(dir $(SRC_FILES))))
 INC_DIRS += $(dir $(SKETCH))
 INC_DIRS += $(ADAFRUIT_NRF_LIBS)/SPI
 INC_DIRS += $(ADAFRUIT_NRF_LIBS)/Wire
