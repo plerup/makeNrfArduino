@@ -632,13 +632,18 @@ rebuild:
 
 # GDB debugging
 start_gdb_server:
+ifdef WINDOWS
+	# The process id of the shell is not valid in other shells, use the one of Windows
+	$(OOCD_COM) >$(OOCD_LOG) 2>&1 & sleep 1; cat /proc/$$!/winpid >$(OOCD_PID)
+else
 	$(OOCD_COM) >$(OOCD_LOG) 2>&1 & echo $$! >$(OOCD_PID)
 	sleep 1
+endif
 	cat $(OOCD_LOG)
 	echo
 
 stop_gdb_server:
-	-[ -f $(OOCD_PID) ] && kill $$(cat $(OOCD_PID)) 2>/dev/null; rm -f $(OOCD_PID)
+	-[ -f $(OOCD_PID) ] && $(if $(WINDOWS),taskkill /F /PID,kill) $$(cat $(OOCD_PID)) >/dev/null 2>&1; rm -f $(OOCD_PID)
 
 gdb:
 	$(call check_file,$(MAIN_ELF),Application has not been built)
