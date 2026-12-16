@@ -257,14 +257,16 @@ def create_commands_windows(py_exe, unix_dir):
     # The git command is in another directory than the Unix commands
     git_dir = os.path.abspath(os.path.join(unix_dir, "..", "..", "cmd"))
     path = ";".join((os.path.join(install_root, MAKE_NAME, "bin"), unix_dir, "%PATH%", git_dir))
+    # The failing goto ends the batch file but not the line. Without it, cmd asks
+    # "Terminate batch job (Y/N)?" when ctrl-C is used in the started program
+    no_batch = "goto #_undefined_# 2>nul || "
     commands = {
-        "anrfmake": f'setlocal\n'
-                    f'set "PATH={path}"\n'
-                    f'make -f {mk_file} %*',
+        # The path must only be changed for make, the escaped characters are for the inner cmd
+        "anrfmake": f'{no_batch}cmd /d /s /c "set "PATH={path}^"^&^& make -f {mk_file} %*"',
         "anrfpath": f"echo {mk_file}"
     }
     for name in ("anrfscan", "anrfuart", "anrfdfu"):
-        commands[name] = f'"{py_exe}" "{os.path.join(src_dir, "tools", name)}" %*'
+        commands[name] = f'{no_batch}"{py_exe}" "{os.path.join(src_dir, "tools", name)}" %*'
     for name, text in commands.items():
         # cmd reads the files with the OEM code page
         with open(os.path.join(bin_dir, name + ".cmd"), "w", newline="\r\n", encoding="oem") as f:
