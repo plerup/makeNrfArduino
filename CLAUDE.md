@@ -21,9 +21,11 @@ These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with
 
 ## Windows
 
-Work in progress, not yet run on a Windows PC. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
+Work in progress. Installation, builds, `flash_ada` and Bluetooth work on a Windows PC, other flash and debug targets are not tested. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
 
 - Use `ifdef WINDOWS` in the makefile for what differs. All paths are in the form `C:/dir`, also in recipes. Never use `/tmp`, use `TMP_DIR`, as make and the shell have different opinions of where it is.
+- The `sh` of Git for Windows cuts command lines from make at about 8100 characters, without any error. Use `long_list` or `C_INCLUDES` (argument files) for long lists, and `$(info)` to print them.
+- File names are not case sensitive: an include directory with `midi.h` also gives `MIDI.h`.
 - Python tools whose output is read by the shell must write LF line endings (`stdout.reconfigure`).
 - A board has another COM port in bootloader mode, so `enter_dfu.py` is used instead of the touch function of nrfutil.
 - Hex files are handled by `tools/hex_tool.py`. Don't use `srec_cat` or other commands which are not part of Git for Windows.

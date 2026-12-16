@@ -232,7 +232,7 @@ ifeq ($(IGNORE_STATE),)
   STATE_LOG := $(BUILD_DIR)/state.txt
   STATE_INF := $(sort $(CMD_DEFINES)) $(SRC_GIT_VERSION) $(NRF_VERSION)
   # Ignore variables that don't affect the build result
-  STATE_INF := $(filter-out MONITOR_PORT=% UPLOAD_PORT=% DFU_ADDR=% VERBOSE=% PROG_HW=% SEGGER_SNR=% STLINK_SNR=%,$(STATE_INF))
+  STATE_INF := $(filter-out MONITOR_PORT=% UPLOAD_PORT=% DFU_ADDR=% VERBOSE=% PROG_HW=% SEGGER_SNR=% STLINK_SNR=% VS_CODE_DIR=% VS_CODE_LAUNCH=%,$(STATE_INF))
   PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(shell cat $(STATE_LOG)),$(STATE_INF))
   ifneq ($(PREV_STATE_INF),$(STATE_INF))
     $(info * Build state has changed, doing a full rebuild *)
