@@ -43,7 +43,7 @@ Tested on a Windows 11 PC: installation, builds, USB and Bluetooth flashing, ST-
 
 ## BSP facts
 
-- `CFG_LOGGER`: 0 is `Serial`, 1 is `Serial1`, 2 is RTT. nRF52832 has no `Serial1`.
+- `CFG_LOGGER`: 0 is `Serial`, 1 is `Serial1`, 2 is RTT. nRF52832 has no `Serial1`. With 1 nothing is printed until the sketch has called `Serial1.begin()`. On pca10056 the serial port of the J-Link needs `Serial1.setPins(8, 6)` before that.
 - The BSP contains several softdevice API versions. Never add them with a wildcard, use `SD_VERSION`.
 - `Adafruit_TinyUSB.h` is included by SPI and Wire also for boards without USB, so its include path is always needed.
 - `BLEUart` truncates writes longer than the maximum MTU payload unless `Bluefruit.configPrphBandwidth(BANDWIDTH_MAX)` is called before `Bluefruit.begin()`.
