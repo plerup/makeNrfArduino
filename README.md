@@ -77,7 +77,7 @@ Open a new command window afterwards, as the directory with the `anrf` commands 
 - The upload port is only selected automatically when there is one candidate. Otherwise use `UPLOAD_PORT=COM5`.
 - `UF2_DRIVE` is a drive letter or a volume label.
 - An ST-Link needs the USB driver from ST.
-- Boards with a separate USB serial chip can need a driver for it, e.g. the CP210x driver from Silicon Labs for Adafruit Feather nRF52832. Without it the board has no COM port.
+- Boards with a separate USB serial chip can need a driver for it, e.g. the CP210x driver from Silicon Labs for Adafruit Feather nRF52832. Without it the board has no COM port. The driver is available among the optional updates in Windows Update.
 
 ## Segger probes
 
