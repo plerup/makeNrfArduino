@@ -633,12 +633,11 @@ rebuild:
 # GDB debugging
 start_gdb_server:
 ifdef WINDOWS
-	# The process id of the shell is not valid in other shells, use the one of Windows
-	$(OOCD_COM) >$(OOCD_LOG) 2>&1 & sleep 1; cat /proc/$$!/winpid >$(OOCD_PID)
+	$(PYTHON) $(TOOLS_DIR)/start_server.py $(OOCD_LOG) $(OOCD_COM) >$(OOCD_PID)
 else
 	$(OOCD_COM) >$(OOCD_LOG) 2>&1 & echo $$! >$(OOCD_PID)
-	sleep 1
 endif
+	sleep 1
 	cat $(OOCD_LOG)
 	echo
 
@@ -648,8 +647,9 @@ stop_gdb_server:
 gdb:
 	$(call check_file,$(MAIN_ELF),Application has not been built)
 	$(SUB_MAKE) start_gdb_server
-	-$(GDB) $(MAIN_ELF) -ex "target extended-remote localhost:3333" -ex "monitor reset halt" -ex "b setup" $(GDB_EXTRA)
-	$(SUB_MAKE) stop_gdb_server
+	# In one line, as make doesn't start any more lines when ctrl-C has been used in gdb
+	-trap : INT; $(GDB) $(MAIN_ELF) -ex "target extended-remote localhost:3333" -ex "monitor reset halt" -ex "b setup" $(GDB_EXTRA); \
+	  $(SUB_MAKE:+%=%) stop_gdb_server
 
 # Connect to device serial. Reconnects when the port disappears, e.g. at reset of a native usb board
 monitor:
