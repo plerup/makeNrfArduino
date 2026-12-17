@@ -58,7 +58,7 @@ The installation settings are stored in the file `setup.mk` next to the makefile
 
 ## Windows
 
-**Experimental, not yet tested on a Windows PC.** It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed.
+Tested on Windows 11 with ST-Link, not with Segger probes. It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed.
 
 Either clone this repository and run `install.cmd`, or download and run the script directly in a command window (cmd):
 
@@ -77,6 +77,7 @@ Open a new command window afterwards, as the directory with the `anrf` commands 
 - The upload port is only selected automatically when there is one candidate. Otherwise use `UPLOAD_PORT=COM5`.
 - `UF2_DRIVE` is a drive letter or a volume label.
 - An ST-Link needs the USB driver from ST.
+- Boards with a separate USB serial chip can need a driver for it, e.g. the CP210x driver from Silicon Labs for Adafruit Feather nRF52832. Without it the board has no COM port.
 
 ## Segger probes
 
