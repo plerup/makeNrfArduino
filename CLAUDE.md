@@ -21,11 +21,12 @@ These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with
 
 ## Windows
 
-Work in progress. Installation, builds, `flash_ada` and Bluetooth work on a Windows PC, other flash and debug targets are not tested. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
+Tested on a Windows 11 PC: installation, builds, USB and Bluetooth flashing, ST-Link flashing, `gdb` and `rtt_monitor`. Not tested: J-Link, winget installation of Git and Python. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
 
 - Use `ifdef WINDOWS` in the makefile for what differs. All paths are in the form `C:/dir`, also in recipes. Never use `/tmp`, use `TMP_DIR`, as make and the shell have different opinions of where it is.
 - The `sh` of Git for Windows cuts command lines from make at about 8100 characters, without any error. Use `long_list` or `C_INCLUDES` (argument files) for long lists, and `$(info)` to print them.
 - The `.cmd` commands end their own batch job before the program starts (`goto #_undefined_#`), otherwise cmd asks "Terminate batch job (Y/N)?" at ctrl-C.
+- Ctrl-C reaches all programs in the command window. Background programs must be started with `start_server.py`.
 - File names are not case sensitive: an include directory with `midi.h` also gives `MIDI.h`.
 - Python tools whose output is read by the shell must write LF line endings (`stdout.reconfigure`).
 - A board has another COM port in bootloader mode, so `enter_dfu.py` is used instead of the touch function of nrfutil.
