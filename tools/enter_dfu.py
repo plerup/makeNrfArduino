@@ -15,7 +15,7 @@ from serial import Serial, SerialException
 from serial.tools import list_ports
 
 TOUCH_SPEED = 1200
-TIMEOUT = 10
+TIMEOUT = 30
 # Time for the bootloader to be ready after that the port has been found
 SETTLE_TIME = 0.5
 ADAFRUIT_VIDS = (0x239A, 0x2886)
@@ -23,7 +23,8 @@ ADAFRUIT_VIDS = (0x239A, 0x2886)
 APP_PID_FLAG = 0x8000
 
 def get_ports():
-    return {port.device: (port.vid, port.pid, port.serial_number) for port in list_ports.comports()}
+    # The name can be empty while Windows installs a board which is connected for the first time
+    return {port.device: (port.vid, port.pid, port.serial_number) for port in list_ports.comports() if port.device}
 
 def in_bootloader(info):
     vid, pid, _ = info

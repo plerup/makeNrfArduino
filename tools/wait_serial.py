@@ -21,7 +21,8 @@ from serial.tools import list_ports
 WINDOWS = platform == "win32"
 
 def find_ports(match, vid):
-    ports = list_ports.comports()
+    # The name can be empty while Windows installs a new device
+    ports = [port for port in list_ports.comports() if port.device]
     if WINDOWS:
         # The complete name must match as COM1 is also a part of COM10
         exact = [port.device for port in ports if port.device.upper() == match.upper()]

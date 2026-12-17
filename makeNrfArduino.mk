@@ -631,11 +631,13 @@ rebuild:
 	$(SUB_MAKE) build
 
 # GDB debugging
+# The program continues when gdb disconnects, openocd would otherwise leave it halted
+GDB_SERVER = $(OOCD_COM) -c "[target current] configure -event gdb-detach {resume}"
 start_gdb_server:
 ifdef WINDOWS
-	$(PYTHON) $(TOOLS_DIR)/start_server.py $(OOCD_LOG) $(OOCD_COM) >$(OOCD_PID)
+	$(PYTHON) $(TOOLS_DIR)/start_server.py $(OOCD_LOG) $(GDB_SERVER) >$(OOCD_PID)
 else
-	$(OOCD_COM) >$(OOCD_LOG) 2>&1 & echo $$! >$(OOCD_PID)
+	$(GDB_SERVER) >$(OOCD_LOG) 2>&1 & echo $$! >$(OOCD_PID)
 endif
 	sleep 1
 	cat $(OOCD_LOG)
