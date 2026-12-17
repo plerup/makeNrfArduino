@@ -21,7 +21,7 @@ These cover nRF52840, nRF52832 (no USB, no CryptoCell) and softdevice 7.3.0 with
 
 ## Windows
 
-Tested on a Windows 11 PC: installation, builds, USB and Bluetooth flashing, ST-Link flashing, `gdb` and `rtt_monitor`. Not tested: J-Link, winget installation of Git and Python. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
+Tested on a Windows 11 PC: installation, builds, USB and Bluetooth flashing, ST-Link and J-Link (openocd) flashing, `gdb` and `rtt_monitor`. Not tested: `nrfjprog`, winget installation of Git and Python. `install` and `install.cmd` only start `install.py`, which is common for both systems. On Windows a native `make.exe` runs recipes with the `sh` of Git for Windows; `anrfmake.cmd` sets `PATH` for this.
 
 - Use `ifdef WINDOWS` in the makefile for what differs. All paths are in the form `C:/dir`, also in recipes. Never use `/tmp`, use `TMP_DIR`, as make and the shell have different opinions of where it is.
 - The `sh` of Git for Windows cuts command lines from make at about 8100 characters, without any error. Use `long_list` or `C_INCLUDES` (argument files) for long lists, and `$(info)` to print them.
@@ -54,7 +54,7 @@ Tested on a Windows 11 PC: installation, builds, USB and Bluetooth flashing, ST-
 
 ## Working with hardware
 
-- Openocd does not find every J-Link (not the one on the pca10040 here, USB id 1366:1025). `nrfjprog` does, so the J-Link targets use it when it is installed.
+- Openocd 0.12.0 on Linux does not find every J-Link (not the one on the pca10040 here, USB id 1366:1025). `nrfjprog` does, so the J-Link targets use it when it is installed.
 - Before a board is erased or reflashed via SWD, save its content with `dump_flash` unless the user has said that it is not needed. Restore with `erase_flash` followed by `flash_file`.
 - With more than one board on USB, always give `UPLOAD_PORT=/dev/serial/by-id/...`. The default is the most recently connected port. The makefile resolves the name to the device before the upload, as a board can have another USB name in bootloader mode.
 - Do not run `install` with default paths as a test. Use `--use_defaults --root=<dir> --bin_dir=<dir>` with scratch directories; the default replaces the user's installation and commands. Also such a run from the working copy rewrites `setup.mk` here, so save it first and put it back afterwards.

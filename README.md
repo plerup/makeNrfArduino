@@ -58,7 +58,7 @@ The installation settings are stored in the file `setup.mk` next to the makefile
 
 ## Windows
 
-Tested on Windows 11 with ST-Link, not with Segger probes. It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed.
+Tested on Windows 11 with ST-Link and the J-Link of a Nordic development kit (via openocd, not `nrfjprog`). It runs in the normal command window, PowerShell or the VS Code terminal. MSYS2 or WSL are not needed.
 
 Either clone this repository and run `install.cmd`, or download and run the script directly in a command window (cmd):
 
