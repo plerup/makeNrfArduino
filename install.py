@@ -57,6 +57,9 @@ MAKE_ZIP = (f"{XPACK_URL}/windows-build-tools-xpack/releases/download/v4.4.1-3/{
 OPENOCD_NAME = "xpack-openocd-0.12.0-7"
 OPENOCD_ZIP = (f"{XPACK_URL}/openocd-xpack/releases/download/v0.12.0-7/{OPENOCD_NAME}-win32-x64.zip",
                "6bfd3c97135aafef8affc9af1acf34fd0e2b9ca26044506f6abd7f95b7630052")
+CCACHE_NAME = "ccache-4.14.4-windows-x86_64"
+CCACHE_ZIP = (f"https://github.com/ccache/ccache/releases/download/v4.14.4/{CCACHE_NAME}.zip",
+              "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e")
 # Commands used by the makefile, all of them are included in Git for Windows
 GIT_COMMANDS = ["sh", "find", "sed", "date", "cat", "cp", "rm", "mkdir", "touch", "which", "nproc", "printf"]
 
@@ -226,12 +229,14 @@ def install_gcc():
 #--------------------------------------------------------------------
 
 def install_windows_tools():
-    info("Downloading make and openocd...")
+    info("Downloading make, openocd and ccache...")
     # Only make is used, the archive also contains a limited shell
     remove_dir(os.path.join(install_root, MAKE_NAME))
     download_zip(MAKE_ZIP[0], install_root, MAKE_ZIP[1], r"/bin/make\.exe$")
     remove_dir(os.path.join(install_root, OPENOCD_NAME))
     download_zip(OPENOCD_ZIP[0], install_root, OPENOCD_ZIP[1])
+    remove_dir(os.path.join(install_root, CCACHE_NAME))
+    download_zip(CCACHE_ZIP[0], install_root, CCACHE_ZIP[1])
 
 #--------------------------------------------------------------------
 
@@ -391,7 +396,7 @@ if WINDOWS:
     os.makedirs(os.path.join(install_root, "tmp"), exist_ok=True)
     openocd_dir = os.path.join(install_root, OPENOCD_NAME, "bin")
     settings += [f"PYTHON = {mk_path(py_exe)}",
-                 f"PATH := {mk_path(py_bin_dir)};{mk_path(openocd_dir)};$(PATH)"]
+                 f"PATH := {mk_path(py_bin_dir)};{mk_path(openocd_dir)};{mk_path(os.path.join(install_root, CCACHE_NAME))};$(PATH)"]
 else:
     create_commands_linux(py_exe)
     settings += [f"PATH := {py_bin_dir}:$(PATH)"]

@@ -237,8 +237,11 @@ ifeq ($(IGNORE_STATE),)
   ifneq ($(PREV_STATE_INF),$(STATE_INF))
     $(info * Build state has changed, doing a full rebuild *)
     MAKEFLAGS += -B
+    # The new state is saved when everything has been compiled, so an interrupted rebuild starts over
+    STATE_SAVE := $(shell printf '%s' 'Rebuild not completed' >$(STATE_LOG))
+  else
+    STATE_SAVE := $(shell mkdir -p $(BUILD_DIR) ; printf '%s' '$(STATE_INF)' >$(STATE_LOG))
   endif
-  STATE_SAVE := $(shell mkdir -p $(BUILD_DIR) ; printf '%s' '$(STATE_INF)' >$(STATE_LOG))
   BUILD_THREADS ?= $(shell nproc)
   MAKEFLAGS += -j $(BUILD_THREADS)
 endif
@@ -282,9 +285,13 @@ ifdef WINDOWS
   # The shell only accepts about 8000 characters from make, long lists are given to gcc in files
   INC_FILE = $(BUILD_DIR)/includes.rsp
   C_INCLUDES = @$(INC_FILE)
+  # With all options in a file make starts the compiler directly, without the shell
+  FLAGS_FILE = $(BUILD_DIR)/flags.rsp
+  COMPILE_FLAGS = @$(FLAGS_FILE)
   long_list = $(file >$(BUILD_DIR)/$1.rsp,$2)@$(BUILD_DIR)/$1.rsp
 else
   C_INCLUDES := $(INC_OPTIONS)
+  COMPILE_FLAGS = $(CFLAGS) $(C_INCLUDES)
   long_list = $2
 endif
 
@@ -321,17 +328,17 @@ ifdef USER_RULES
 endif
 
 # Compilation rules
-ENV_DEP = $(MAKEFILE_LIST) | $(BUILD_DIR) $(GEN_H_FILES) $(INC_FILE)
+ENV_DEP = $(MAKEFILE_LIST) | $(BUILD_DIR) $(GEN_H_FILES) $(INC_FILE) $(FLAGS_FILE)
 $(BUILD_DIR)/%.c$(OBJ_EXT): %.c $(ENV_DEP)
-	echo  CC $(<F)
-	$(CCACHE) $(CC) $(CFLAGS) $(C_INCLUDES) $($(<F)_CFLAGS) --std=gnu11 $(realpath $<) -o $@
+	$(info CC $(<F))
+	$(CCACHE) $(CC) $(COMPILE_FLAGS) $($(<F)_CFLAGS) --std=gnu11 $(realpath $<) -o $@
 
 $(BUILD_DIR)/%.cpp$(OBJ_EXT): %.cpp $(ENV_DEP)
-	echo  CPP $(<F)
-	$(CCACHE) $(CPP) $(CFLAGS) $(C_INCLUDES) $($(<F)_CFLAGS) --std=gnu++11 -fno-rtti $(realpath $<) -o $@
+	$(info CPP $(<F))
+	$(CCACHE) $(CPP) $(COMPILE_FLAGS) $($(<F)_CFLAGS) --std=gnu++11 -fno-rtti $(realpath $<) -o $@
 
 $(BUILD_DIR)/%.S$(OBJ_EXT): %.S $(ENV_DEP)
-	echo  ASM $(<F)
+	$(info ASM $(<F))
 	$(CCACHE) $(CC) -x assembler-with-cpp $(ASMFLAGS) $(C_INCLUDES) $(realpath $<) -o $@
 
 # Search path
@@ -344,6 +351,9 @@ $(BUILD_DIR):
 ifdef WINDOWS
 $(INC_FILE): FORCE | $(BUILD_DIR)
 	$(file >$@,$(INC_OPTIONS))
+
+$(FLAGS_FILE): FORCE | $(BUILD_DIR)
+	$(file >$@,$(CFLAGS) $(INC_OPTIONS))
 endif
 
 clean: $(BUILD_DIR)
@@ -357,6 +367,7 @@ $(CORE_LIB): $(CORE_OBJ)
 
 # Link the main executable
 $(MAIN_HEX): $(CORE_LIB) $(OBJ_FILES) $(LDFILE)
+	$(if $(STATE_LOG),$(file >$(STATE_LOG),$(STATE_INF)))
 	echo "Linking: $@ ($(CHIP))"
 	@echo "  Versions: $(SRC_GIT_VERSION), $(NRF_VERSION)"
 	@echo 	'#include <buildinfo.h>' >$(BUILD_INFO_CPP)
