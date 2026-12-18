@@ -778,78 +778,84 @@ build: $(MAIN_HEX)
 default:
 	$(SUB_MAKE) build
 
+# The help text is printed by make itself, one echo command per line is slow on Windows
+define HELP_TEXT
+
+Makefile for building Arduino sketches for the nrf52 chipset using the Adafruit BSP
+This file can either be used directly or included from another makefile
+
+The following targets are available:
+  default (or empty)   Build the sketch
+  rebuild              Clean and build
+  clean                Remove all intermediate build files
+  flash                Build and flash the sketch via SWD
+  flash_all            Complete reflash of the unit via SWD
+                         including softdevice, bootloader and sketch
+  flash_sys            Erase and flash softdevice and bootloader via SWD
+  flash_ada            Build and flash via the Adafruit serial bootloader
+  flash_sys_ada        Update softdevice and bootloader via the serial bootloader
+  dfu                  Build and flash over Bluetooth via the Adafruit bootloader
+                         Params: DFU_ADDR
+  uf2                  Build a UF2 file for drag and drop flashing (nrf52840)
+  flash_uf2            Build and copy the UF2 file to the drive of the bootloader
+  hex_all              Create combined flash file with all
+                         required components for later flashing
+  dump_flash           Dump the whole board flash memory to a file
+  flash_file           Restore flash memory from a previously dumped file
+  erase_flash          Erase the whole flash (use with care!)
+  reset                Reset the device
+  monitor              Start serial monitor on the upload port
+  rtt_monitor          Start Segger RTT monitor (sketch built with LOGGER=2)
+  run                  Build, flash via SWD and start serial monitor
+  run_ada              Build, flash via serial bootloader and start serial monitor
+  gdb                  Start gdb command line debugger
+  vscode               Create config files for Visual Studio Code and launch
+  list_files           Show used source files, include directories and defines
+                         Set LIST_ALL=1 to include the files of the BSP
+  preproc              Run compiler preprocessor on source file
+                         specified via SRC_FILE
+  list_boards          List the names of the available boards
+  list_segger          List serial number of all connected Segger interfaces
+  list_stlink          List serial number of all connected stlink interfaces
+  show_uicr            Show changed UICR registers
+  show_mac             Show device mac address
+Some configurable parameters
+For more detailed information check the makefile
+  SKETCH               Main source file
+                         If not specified the first .ino in the current directory is used
+  DEMO                 Set to 1 to use the example sketch $(DEMO_NAME)
+                         or to the name of another example
+  BOARD                Name of the target board (variant). Default: '$(BOARD)'
+  LIBS                 Extend with directories of additional libraries
+  ADD_BLUEFRUIT        Set to 1 to include the Bluefruit (BLE) library
+  BUILD_DIR            Directory for intermediate build files.
+                         Default '$(BUILD_DIR)'
+  C_PRE_PROC_FLAGS     Extra preprocessor defines
+  CFLAGS_EXTRA         Extra compilation options
+  DEBUG                Set to 1 for a debug build
+  BL_BOARD             Board name in the bootloader repository. Default: '$(BL_BOARD)'
+  LOGGER               printf output: 0 Serial, 1 Serial1, 2 Segger RTT. Default: '$(LOGGER)'
+  SD_VERSION           Softdevice API version. Default: '$(SD_VERSION)'
+  UPLOAD_PORT          Serial bootloader port. Default: '$(UPLOAD_PORT)'
+  MONITOR_PORT         Serial monitor port. Default: '$(MONITOR_PORT)'
+  MONITOR_SPEED        Serial monitor baud rate. Default: '$(MONITOR_SPEED)'
+  FLASH_FILE           File name for dump and restore flash operations
+                         Default: '$(FLASH_FILE)'
+  PROG_HW              Flashing and debug hardware interface, segger or stlink
+                         Default: '$(PROG_HW)'
+  SEGGER_SNR           Required when several Segger units are present
+  STLINK_SNR           Required when several stlink units are present
+  VERBOSE              Set to 1 to get full printout of the build
+  BUILD_THREADS        Number of parallel build threads
+                         Default: Maximum possible, based on number of CPUs
+  USE_CCACHE           Set to 0 to disable ccache when it is available
+  IGNORE_STATE         Set to 1 to skip the automatic rebuild detection
+
+endef
+
 help:
-	@echo
-	@echo "Makefile for building Arduino sketches for the nrf52 chipset using the Adafruit BSP"
-	@echo "This file can either be used directly or included from another makefile"
-	@echo ""
-	@echo "The following targets are available:"
-	@echo "  default (or empty)   Build the sketch"
-	@echo "  rebuild              Clean and build"
-	@echo "  clean                Remove all intermediate build files"
-	@echo "  flash                Build and flash the sketch via SWD"
-	@echo "  flash_all            Complete reflash of the unit via SWD"
-	@echo "                         including softdevice, bootloader and sketch"
-	@echo "  flash_sys            Erase and flash softdevice and bootloader via SWD"
-	@echo "  flash_ada            Build and flash via the Adafruit serial bootloader"
-	@echo "  flash_sys_ada        Update softdevice and bootloader via the serial bootloader"
-	@echo "  dfu                  Build and flash over Bluetooth via the Adafruit bootloader"
-	@echo "                         Params: DFU_ADDR"
-	@echo "  uf2                  Build a UF2 file for drag and drop flashing (nrf52840)"
-	@echo "  flash_uf2            Build and copy the UF2 file to the drive of the bootloader"
-	@echo "  hex_all              Create combined flash file with all"
-	@echo "                         required components for later flashing"
-	@echo "  dump_flash           Dump the whole board flash memory to a file"
-	@echo "  flash_file           Restore flash memory from a previously dumped file"
-	@echo "  erase_flash          Erase the whole flash (use with care!)"
-	@echo "  reset                Reset the device"
-	@echo "  monitor              Start serial monitor on the upload port"
-	@echo "  rtt_monitor          Start Segger RTT monitor (sketch built with LOGGER=2)"
-	@echo "  run                  Build, flash via SWD and start serial monitor"
-	@echo "  run_ada              Build, flash via serial bootloader and start serial monitor"
-	@echo "  gdb                  Start gdb command line debugger"
-	@echo "  vscode               Create config files for Visual Studio Code and launch"
-	@echo "  list_files           Show used source files, include directories and defines"
-	@echo "                         Set LIST_ALL=1 to include the files of the BSP"
-	@echo "  preproc              Run compiler preprocessor on source file"
-	@echo "                         specified via SRC_FILE"
-	@echo "  list_boards          List the names of the available boards"
-	@echo "  list_segger          List serial number of all connected Segger interfaces"
-	@echo "  list_stlink          List serial number of all connected stlink interfaces"
-	@echo "  show_uicr            Show changed UICR registers"
-	@echo "  show_mac             Show device mac address"
-	@echo "Some configurable parameters"
-	@echo "For more detailed information check the makefile"
-	@echo "  SKETCH               Main source file"
-	@echo "                         If not specified the first .ino in the current directory is used"
-	@echo "  DEMO                 Set to 1 to use the example sketch $(DEMO_NAME)"
-	@echo "                         or to the name of another example"
-	@echo "  BOARD                Name of the target board (variant). Default: '$(BOARD)'"
-	@echo "  LIBS                 Extend with directories of additional libraries"
-	@echo "  ADD_BLUEFRUIT        Set to 1 to include the Bluefruit (BLE) library"
-	@echo "  BUILD_DIR            Directory for intermediate build files."
-	@echo "                         Default '$(BUILD_DIR)'"
-	@echo "  C_PRE_PROC_FLAGS     Extra preprocessor defines"
-	@echo "  CFLAGS_EXTRA         Extra compilation options"
-	@echo "  DEBUG                Set to 1 for a debug build"
-	@echo "  BL_BOARD             Board name in the bootloader repository. Default: '$(BL_BOARD)'"
-	@echo "  LOGGER               printf output: 0 Serial, 1 Serial1, 2 Segger RTT. Default: '$(LOGGER)'"
-	@echo "  SD_VERSION           Softdevice API version. Default: '$(SD_VERSION)'"
-	@echo "  UPLOAD_PORT          Serial bootloader port. Default: '$(UPLOAD_PORT)'"
-	@echo "  MONITOR_PORT         Serial monitor port. Default: '$(MONITOR_PORT)'"
-	@echo "  MONITOR_SPEED        Serial monitor baud rate. Default: '$(MONITOR_SPEED)'"
-	@echo "  FLASH_FILE           File name for dump and restore flash operations"
-	@echo "                         Default: '$(FLASH_FILE)'"
-	@echo "  PROG_HW              Flashing and debug hardware interface, segger or stlink"
-	@echo "                         Default: '$(PROG_HW)'"
-	@echo "  SEGGER_SNR           Required when several Segger units are present"
-	@echo "  STLINK_SNR           Required when several stlink units are present"
-	@echo "  VERBOSE              Set to 1 to get full printout of the build"
-	@echo "  BUILD_THREADS        Number of parallel build threads"
-	@echo "                         Default: Maximum possible, based on number of CPUs"
-	@echo "  USE_CCACHE           Set to 0 to disable ccache when it is available"
-	@echo "  IGNORE_STATE         Set to 1 to skip the automatic rebuild detection"
-	@echo
+	$(info $(HELP_TEXT))
+	@:
 
 # None of these are files. Required as the source search path may contain files with the same names
 .PHONY: default build rebuild clean preproc uf2 flash_uf2 crop_hex help FORCE \
