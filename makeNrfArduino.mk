@@ -242,13 +242,20 @@ ifeq ($(IGNORE_STATE),)
   else
     STATE_SAVE := $(shell mkdir -p $(BUILD_DIR) ; printf '%s' '$(STATE_INF)' >$(STATE_LOG))
   endif
-  BUILD_THREADS ?= $(shell nproc)
+  ifndef BUILD_THREADS
+    BUILD_THREADS := $(shell nproc)
+  endif
   MAKEFLAGS += -j $(BUILD_THREADS)
 endif
 
 # Use ccache if it is available and not explicitly disabled (USE_CCACHE=0)
-USE_CCACHE ?= $(if $(shell which ccache 2>/dev/null),1,0)
-CCACHE ?= $(if $(filter 1,$(USE_CCACHE)),ccache,)
+# Evaluated once here, otherwise the shell is started for every compiled file
+ifndef USE_CCACHE
+  USE_CCACHE := $(if $(shell which ccache 2>/dev/null),1,0)
+endif
+ifndef CCACHE
+  CCACHE := $(if $(filter 1,$(USE_CCACHE)),ccache,)
+endif
 
 # C/C++ Compile options
 CC = $(GCC_BIN)/arm-none-eabi-gcc
@@ -474,7 +481,9 @@ ifeq ($(PROG_HW),segger)
   OOCD_CFG = jlink
   OOCD_PARAMS = -c "transport select swd" $(if $(SEGGER_SNR),-c "adapter serial $(SEGGER_SNR)",)
   # nrfjprog is used when it is installed, otherwise openocd
-  SEGGER_TOOL ?= $(if $(shell which nrfjprog 2>/dev/null),nrfjprog,openocd)
+  ifndef SEGGER_TOOL
+    SEGGER_TOOL := $(if $(shell which nrfjprog 2>/dev/null),nrfjprog,openocd)
+  endif
 else ifeq ($(PROG_HW),stlink)
   OOCD_CFG = stlink
   OOCD_PARAMS = $(if $(STLINK_SNR),-c "adapter serial $(STLINK_SNR)",)
@@ -846,6 +855,9 @@ help:
 # Other build options
 DEFAULT_GOAL ?= default
 .DEFAULT_GOAL := $(DEFAULT_GOAL)
+
+# The built in rules of make are not used, and searching for them takes time
+MAKEFLAGS += -r
 
 ifndef VERBOSE
   # Set silent mode as default
