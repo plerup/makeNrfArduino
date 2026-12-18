@@ -293,6 +293,9 @@ CFLAGS += -DNRF_ARDUINO $(C_PRE_PROC_FLAGS)
 ifeq ($(DEBUG),1)
   CFLAGS += -Og -DCFG_DEBUG=3 -DCFG_SYSVIEW=1
 	LDFLAGS += -Og
+	# The BSP declares functions in HardwareSerial which it never defines, so the class has no vtable.
+	# Only a debug build of Uart refers to it, from the constructor before the vtable of Uart itself is set.
+	LDFLAGS += -Wl,--defsym=_ZTV14HardwareSerial=0
 	DEBUG_PAR = DEBUG=1
 	SRC_GIT_VERSION += (D)
 else
