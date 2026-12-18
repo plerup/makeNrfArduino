@@ -42,7 +42,7 @@ It then installs:
 - The GCC ARM compiler (10.3-2021.10)
 - A Python virtual environment with the Adafruit nrfutil and the modules needed by the tools
 - The commands `anrfmake`, `anrfpath`, `anrfscan`, `anrfuart` and `anrfdfu` in `~/.local/bin`
-- The Cortex-Debug extension, if Visual Studio Code is installed
+- The Cortex-Debug and C/C++ extensions, if Visual Studio Code is installed
 
 Admin rights (sudo) are only requested if required system packages are missing, or if the user is not a member of the `dialout` group.
 
@@ -271,7 +271,7 @@ anrfmake vscode
 
 generates IntelliSense configuration, build tasks and a debug configuration from the actual compiler command line, and then starts Visual Studio Code. Configurations are named after the sketch and existing ones with other names are kept.
 
-The `.vscode` directory is searched for upwards from the sketch directory and is created there if not found. It can also be given with `VS_CODE_DIR`. Debugging requires the [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) extension.
+The `.vscode` directory is searched for upwards from the sketch directory and is created there if not found. It can also be given with `VS_CODE_DIR`. Debugging requires the [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) extension and code navigation the [C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools) extension. Both are installed by `install` and are listed as recommended extensions in the generated files, which also turn off the "Waiting for preLaunchTask" message for the workspace.
 
 ---
 

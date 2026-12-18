@@ -381,10 +381,11 @@ run(sys.executable, "-m", "venv", py_env_dir)
 run(py_exe, "-m", "pip", "-qq", "install", *PY_MODULES)
 code_com = shutil.which("code")
 if code_com:
-    info("  VS Code debug extension")
-    if subprocess.run([code_com, "--install-extension", "marus25.cortex-debug"], stdin=subprocess.DEVNULL,
-                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-        info("  * Failed to install the Cortex-Debug extension")
+    info("  VS Code extensions")
+    for name, ext_id in (("Cortex-Debug", "marus25.cortex-debug"), ("C/C++", "ms-vscode.cpptools")):
+        if subprocess.run([code_com, "--install-extension", ext_id], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            info(f"  * Failed to install the {name} extension")
 
 info(f"  Creating command line commands ({bin_dir})")
 bin_present = os.path.isdir(bin_dir)

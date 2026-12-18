@@ -4,7 +4,8 @@
 #
 # Generates Visual Studio Code properties, task and launch config files
 # based on compile command line content and then starts VS Code.
-# Existing configurations with other names are kept.
+# Existing configurations with other names are kept, as well as
+# other settings and extension recommendations.
 #
 # Usage: vscode.py [options] -- compiler_path compiler_flags...
 #
@@ -75,6 +76,26 @@ def insert_or_replace(file_name, default, item, list_name, match, keep=None):
         f.write("\n")
 
 #--------------------------------------------------------------------
+
+def update_json(file_name, update):
+    # Let "update" change the content of the file, other content is kept
+    data = {}
+    try:
+        with open(file_name) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        pass
+    except json.JSONDecodeError:
+        print(f"* Unable to parse {file_name}, not changed")
+        return
+    update(data)
+    with open(file_name, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+
+#--------------------------------------------------------------------
+
+EXTENSIONS = ("marus25.cortex-debug", "ms-vscode.cpptools")
 
 parser = argparse.ArgumentParser(description="Generate Visual Studio Code configuration")
 parser.add_argument("-n", dest="name", default="Linux", help="Configuration name")
@@ -169,6 +190,14 @@ insert_or_replace(f"{config_dir}/launch.json", {"version": "0.2.0", "configurati
                       "interface": "swd",
                       "preLaunchTask": f"{args.name}:Build Flash Debug"
                   }, "configurations", "name")
+
+# == Workspace settings and wanted extensions
+# The build and flash before a debug session takes time, don't show "Waiting for preLaunchTask"
+update_json(f"{config_dir}/settings.json", lambda data: data.update({"debug.hideSlowPreLaunchWarning": True}))
+def add_extensions(data):
+    wanted = data.setdefault("recommendations", [])
+    wanted += [name for name in EXTENSIONS if name not in wanted]
+update_json(f"{config_dir}/extensions.json", add_extensions)
 
 if args.no_launch:
     sys.exit(0)
