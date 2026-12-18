@@ -756,7 +756,7 @@ endif
 vscode:
 	$(SUB_MAKE) build
 	$(PYTHON) $(TOOLS_DIR)/vscode.py -n "$(MAIN_NAME)" -m "$(if $(WINDOWS),anrfmake,make -f $(__THIS_FILE)) $(CMD_DEFINES)" -w "$(VS_CODE_DIR)" \
-	          -b "$(OOCD_CFG)" -o "$(MAIN_ELF)" $(if $(filter 0,$(VS_CODE_LAUNCH)),-x,) -- $(CC) $(CFLAGS) $(C_INCLUDES)
+	          -b "$(OOCD_CFG)" -s "$(SEGGER_TOOL)" -o "$(MAIN_ELF)" $(if $(filter 0,$(VS_CODE_LAUNCH)),-x,) -- $(CC) $(CFLAGS) $(C_INCLUDES)
 
 # Show used files, include directories and compilation defines
 list_files list_lib:

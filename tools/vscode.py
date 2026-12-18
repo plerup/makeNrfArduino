@@ -106,6 +106,7 @@ parser.add_argument("-d", dest="cwd", default=os.getcwd(), help="Build directory
 parser.add_argument("-i", dest="includes", default="", help="Additional include directories")
 parser.add_argument("-o", dest="exec_path", default="", help="Executable (elf) path")
 parser.add_argument("-b", dest="dbg_int", default="stlink", help="Debug interface (openocd interface name)")
+parser.add_argument("-s", dest="segger_tool", default="", help="Tool used for J-Link, nrfjprog or openocd")
 parser.add_argument("-x", dest="no_launch", action="store_true", help="Don't start VS Code")
 parser.add_argument("compile", nargs=argparse.REMAINDER, help="Compiler path and command line")
 args = parser.parse_args()
@@ -175,6 +176,15 @@ for label, make_args in (("Build", ""),
                       }, "tasks", "label", "group")
 
 # == Debug launcher
+# The gdb server of Segger is used for a J-Link when the Segger software is installed, otherwise openocd
+launch_server = {"servertype": "jlink"}
+if args.dbg_int != "jlink" or args.segger_tool != "nrfjprog":
+    tools_dir = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
+    interface = f"{tools_dir}/jlink_swd.cfg" if args.dbg_int == "jlink" else f"interface/{args.dbg_int}.cfg"
+    launch_server = {"servertype": "openocd", "configFiles": [interface, "target/nrf52.cfg"]}
+    openocd_path = shutil.which("openocd")
+    if openocd_path:
+        launch_server["serverpath"] = openocd_path.replace("\\", "/")
 insert_or_replace(f"{config_dir}/launch.json", {"version": "0.2.0", "configurations": []},
                   {
                       "name": args.name,
@@ -184,8 +194,7 @@ insert_or_replace(f"{config_dir}/launch.json", {"version": "0.2.0", "configurati
                       "request": "launch",
                       "type": "cortex-debug",
                       "runToEntryPoint": "setup",
-                      "servertype": "openocd" if "stlink" in args.dbg_int else args.dbg_int,
-                      "configFiles": [f"interface/{args.dbg_int}.cfg", "target/nrf52.cfg"],
+                      **launch_server,
                       "device": "nrf52",
                       "interface": "swd",
                       "preLaunchTask": f"{args.name}:Build Flash Debug"
