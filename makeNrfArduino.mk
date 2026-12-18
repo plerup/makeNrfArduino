@@ -33,7 +33,11 @@ SUB_MAKE = +make -f $(__THIS_FILE) $(CMD_DEFINES)
 PYTHON ?= python3
 
 # Functions
-find_files = $(shell find $2  -maxdepth $3 -regextype posix-egrep -regex ".*\.($1)")
+# Files and directories are searched for by make itself, as starting the shell is slow on Windows
+# find_files: extensions, directories, 1 for these directories only or anything else for all levels
+find_tree = $(foreach p,$(wildcard $1/*),$(if $(filter $2,$(suffix $p)),$p,$(call find_tree,$p,$2)))
+find_files = $(foreach d,$(patsubst %/,%,$2),$(if $(filter 1,$3),$(wildcard $(addprefix $d/*.,$1)),$(call find_tree,$d,$(addprefix .,$1))))
+find_dirs = $1 $(foreach p,$(wildcard $1/*),$(if $(wildcard $p/.),$(call find_dirs,$p)))
 git_description = $(shell git -C  $(1) describe --tags --always --dirty 2>/dev/null || echo Unknown)
 time_string = $(shell date +$(1))
 do_flash = $(SUB_MAKE) FLASH_FILE=$1 flash_file
@@ -63,9 +67,11 @@ endif
 ifeq ($(GCC_BIN),)
   $(error No GCC installation found. Run the install script)
 endif
-ADAFRUIT_BSP_VERSION := $(shell git -C $(NRF_ROOT) describe --tags 2>/dev/null | sed 's/-.*//')
-ifeq ($(ADAFRUIT_BSP_VERSION),)
-  ADAFRUIT_BSP_VERSION := $(shell sed -n 's/^version=//p' $(NRF_ROOT)/platform.txt)
+NRF_VERSION := $(call git_description,$(NRF_ROOT))
+# The BSP version is the git tag, or when there are no tags the version of the platform file
+ADAFRUIT_BSP_VERSION := $(firstword $(subst -, ,$(NRF_VERSION)))
+ifeq ($(findstring .,$(ADAFRUIT_BSP_VERSION)),)
+  ADAFRUIT_BSP_VERSION := $(patsubst version=%,%,$(filter version=%,$(file <$(NRF_ROOT)/platform.txt)))
 endif
 ADAFRUIT_NRF_LIBS = $(NRF_ROOT)/libraries
 ARDUINO_LIBS ?= $(HOME)/Arduino/libraries
@@ -143,7 +149,7 @@ SD_API_DIR = $(NRF_ROOT)/cores/nRF5/nordic/softdevice/$(SD_NAME)_nrf52_$(SD_VERS
 ifeq ($(wildcard $(SD_API_DIR)),)
   $(error Softdevice API not found: $(SD_API_DIR))
 endif
-INC_DIRS += $(shell find $(SD_API_DIR) -type d)
+INC_DIRS += $(call find_dirs,$(SD_API_DIR))
 
 ifeq ($(suffix $(SKETCH)),.ino)
   SKETCH_CPP = $(BUILD_DIR)/$(notdir $(SKETCH)).cpp
@@ -159,17 +165,17 @@ MAIN_ZIP = $(BUILD_DIR)/$(MAIN_NAME).zip
 # Framework core
 CORE_DIR = $(NRF_ROOT)/cores/nRF5
 CORE_LIB_COM = "$(GCC_BIN)/arm-none-eabi-ar" cru "$(CORE_LIB)"
-CORE_SRC := $(call find_files,S|c|cpp,$(CORE_DIR),1) \
+CORE_SRC := $(call find_files,S c cpp,$(CORE_DIR),1) \
             $(call find_files,S,$(CORE_DIR)/linker,1) \
-            $(call find_files,S|c|cpp,$(CORE_DIR)/freertos,10) \
-            $(call find_files,S|c|cpp,$(CORE_DIR)/nordic,10) \
-            $(call find_files,S|c|cpp,$(CORE_DIR)/sysview,10) \
+            $(call find_files,S c cpp,$(CORE_DIR)/freertos,10) \
+            $(call find_files,S c cpp,$(CORE_DIR)/nordic,10) \
+            $(call find_files,S c cpp,$(CORE_DIR)/sysview,10) \
 
 CORE_SRC := $(filter-out $(EXCLUDE_FILES),$(CORE_SRC))
 CORE_LIB = $(BUILD_DIR)/arduino.ar
 
 # Source files
-SRC_FILES += $(call find_files,S|c|cpp,$(CORE_DIR)/utility,1)
+SRC_FILES += $(call find_files,S c cpp,$(CORE_DIR)/utility,1)
 SRC_FILES += $(BOARD_DIR)/variant.cpp
 ifndef NO_USB
   # USB identity, can be set in the board configuration
@@ -197,12 +203,12 @@ endif
 LIBS += $(ADAFRUIT_NRF_LIBS)/SPI
 LIBS += $(ADAFRUIT_NRF_LIBS)/Wire
 # Find all source files in the library directories
-SRC_FILES += $(call find_files,S|c|cpp,$(LIBS) $(dir $(SKETCH)),10)
+SRC_FILES += $(call find_files,S c cpp,$(LIBS) $(dir $(SKETCH)),10)
 SRC_FILES := $(filter-out $(EXCLUDE_FILES),$(SRC_FILES))
 
 # Include directories
 INC_DIRS += $(CORE_DIR)/nordic
-INC_DIRS += $(shell find $(CORE_DIR)/nordic/nrfx -type d)
+INC_DIRS += $(call find_dirs,$(CORE_DIR)/nordic/nrfx)
 INC_DIRS += $(CORE_DIR)/freertos/Source/include $(CORE_DIR)/freertos/config $(CORE_DIR)/freertos/portable/GCC/nrf52
 INC_DIRS += $(DEV_TOOLS_ROOT)/CMSIS_5/CMSIS/Core/Include $(CORE_DIR)/freertos/portable/CMSIS/nrf52
 INC_DIRS += $(CORE_DIR)/sysview/Config $(CORE_DIR)/sysview/SEGGER
@@ -224,7 +230,6 @@ ifneq ($(wildcard $(VERSION_FILE)),)
     SRC_GIT_VERSION := $(shell cat $(VERSION_FILE))
   endif
 endif
-NRF_VERSION := $(call git_description,$(NRF_ROOT))
 
 # Handle possible changed state i.e. make command line parameters or changed git versions when building.
 IGNORE_STATE ?= $(if $(filter-out $(MAKECMDGOALS), build),1,)
@@ -233,17 +238,18 @@ ifeq ($(IGNORE_STATE),)
   STATE_INF := $(sort $(CMD_DEFINES)) $(SRC_GIT_VERSION) $(NRF_VERSION)
   # Ignore variables that don't affect the build result
   STATE_INF := $(filter-out MONITOR_PORT=% UPLOAD_PORT=% DFU_ADDR=% VERBOSE=% PROG_HW=% SEGGER_SNR=% STLINK_SNR=% VS_CODE_DIR=% VS_CODE_LAUNCH=%,$(STATE_INF))
-  PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(shell cat $(STATE_LOG)),$(STATE_INF))
-  ifneq ($(PREV_STATE_INF),$(STATE_INF))
+  PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(strip $(file <$(STATE_LOG))),-)
+  ifeq ($(PREV_STATE_INF),-)
+    # First build in this directory
+    STATE_SAVE := $(if $(wildcard $(BUILD_DIR)/.),,$(shell mkdir -p $(BUILD_DIR)))$(file >$(STATE_LOG),$(STATE_INF))
+  else ifneq ($(PREV_STATE_INF),$(strip $(STATE_INF)))
     $(info * Build state has changed, doing a full rebuild *)
     MAKEFLAGS += -B
     # The new state is saved when everything has been compiled, so an interrupted rebuild starts over
-    STATE_SAVE := $(shell printf '%s' 'Rebuild not completed' >$(STATE_LOG))
-  else
-    STATE_SAVE := $(shell mkdir -p $(BUILD_DIR) ; printf '%s' '$(STATE_INF)' >$(STATE_LOG))
+    STATE_SAVE := $(file >$(STATE_LOG),Rebuild not completed)
   endif
   ifndef BUILD_THREADS
-    BUILD_THREADS := $(shell nproc)
+    BUILD_THREADS := $(or $(NUMBER_OF_PROCESSORS),$(shell nproc))
   endif
   MAKEFLAGS += -j $(BUILD_THREADS)
 endif
