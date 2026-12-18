@@ -1,6 +1,6 @@
 # makeNrfArduino
 
-A makefile for building, flashing and debugging Arduino sketches for the nRF52 chipset, using the [Adafruit nRF52 Arduino BSP](https://github.com/adafruit/Adafruit_nRF52_Arduino), on Debian-based Linux PCs. Support for Windows is being worked on, see [Windows](#windows).
+A makefile for building, flashing and debugging Arduino sketches for the nRF52 chipset, using the [Adafruit nRF52 Arduino BSP](https://github.com/adafruit/Adafruit_nRF52_Arduino), on Debian-based Linux PCs and on Windows 11, see [Windows](#windows).
 
 It gives you the Arduino framework and libraries without the Arduino IDE: fast parallel builds from the command line, flashing over SWD, the Adafruit serial bootloader or Bluetooth, a serial and RTT monitor, gdb, and generated Visual Studio Code configuration.
 
