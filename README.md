@@ -123,7 +123,7 @@ Some of the build parameters:
 | `ADD_BLUEFRUIT` | Set to 1 to include the Bluefruit BLE library and its dependencies |
 | `LOGGER` | Destination for `printf`: 0 `Serial` (default), 1 `Serial1` (the sketch must call `Serial1.begin()`), 2 Segger RTT |
 | `SD_VERSION` | Softdevice API version. Default 6.1.1 |
-| `BUILD_DIR` | Directory for build files. Default `/tmp/nrf_build/<sketch>_<board>` |
+| `BUILD_DIR` | Directory for build files. Default `/tmp/nrf_build/<sketch>_<board>`, with `_debug` added for `DEBUG=1` |
 | `USE_CCACHE` | Set to 0 to disable ccache |
 | `BUILD_THREADS` | Number of parallel compilations. Default is all cores |
 

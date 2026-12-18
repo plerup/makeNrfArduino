@@ -156,7 +156,15 @@ ifeq ($(suffix $(SKETCH)),.ino)
   SRC_FILES += $(SKETCH_CPP)
 endif
 MAIN_NAME ?= $(basename $(notdir $(SKETCH)))
-BUILD_DIR ?= $(TMP_DIR)/nrf_build/$(MAIN_NAME)_$(BOARD)
+# Debug builds have a directory of their own, changing between the two then doesn't give full rebuilds
+BUILD_BASE = $(TMP_DIR)/nrf_build/$(MAIN_NAME)_$(BOARD)
+ifndef BUILD_DIR
+  BUILD_DIR = $(BUILD_BASE)$(if $(filter 1,$(DEBUG)),_debug,)
+  DEBUG_BUILD_DIR = $(BUILD_BASE)_debug
+  OTHER_BUILD_DIR = $(BUILD_BASE)$(if $(filter 1,$(DEBUG)),,_debug)
+else
+  DEBUG_BUILD_DIR = $(BUILD_DIR)
+endif
 MAIN_ELF = $(BUILD_DIR)/$(MAIN_NAME).elf
 MAIN_HEX = $(BUILD_DIR)/$(MAIN_NAME).hex
 MAIN_BIN = $(BUILD_DIR)/$(MAIN_NAME).bin
@@ -542,7 +550,9 @@ $(BOOTLOADER_SETTINGS_FILE): FORCE
 
 FORCE:
 
+# Marks that the build is the one in the unit. The mark of the other build (debug or not) is removed when flashing
 LAST_FLASH = $(BUILD_DIR)/last_flash
+OTHER_LAST_FLASH = $(if $(OTHER_BUILD_DIR),$(OTHER_BUILD_DIR)/last_flash,)
 
 # Flash the application only
 # Settings and application are flashed in one operation. Two resets in quick succession
@@ -556,6 +566,7 @@ else
 	$(call do_flash,$(MAIN_HEX))
 endif
 	touch $(LAST_FLASH)
+	$(if $(OTHER_LAST_FLASH),rm -f $(OTHER_LAST_FLASH),)
 
 flash:
 	$(SUB_MAKE) build
@@ -756,7 +767,7 @@ endif
 vscode:
 	$(SUB_MAKE) build
 	$(PYTHON) $(TOOLS_DIR)/vscode.py -n "$(MAIN_NAME)" -m "$(if $(WINDOWS),anrfmake,make -f $(__THIS_FILE)) $(CMD_DEFINES)" -w "$(VS_CODE_DIR)" \
-	          -b "$(OOCD_CFG)" -s "$(SEGGER_TOOL)" -o "$(MAIN_ELF)" $(if $(filter 0,$(VS_CODE_LAUNCH)),-x,) -- $(CC) $(CFLAGS) $(C_INCLUDES)
+	          -b "$(OOCD_CFG)" -s "$(SEGGER_TOOL)" -o "$(DEBUG_BUILD_DIR)/$(MAIN_NAME).elf" $(if $(filter 0,$(VS_CODE_LAUNCH)),-x,) -- $(CC) $(CFLAGS) $(C_INCLUDES)
 
 # Show used files, include directories and compilation defines
 list_files list_lib:
