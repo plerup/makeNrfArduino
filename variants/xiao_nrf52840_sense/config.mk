@@ -18,4 +18,4 @@ USB_MANUFACTURER = Seeed
 USB_PRODUCT = XIAO nRF52840 Sense
 
 # No on board debugger. An external one is connected via the SWD pads
-PROG_HW ?= stlink
+PROBE ?= stlink

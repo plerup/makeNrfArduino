@@ -8,4 +8,4 @@
 
 # The dongle has no on board debugger. An external one is connected via the SWD pads
 # REGOUT0 is kept at 3.3V by the main makefile for this board
-PROG_HW ?= stlink
+PROBE ?= stlink

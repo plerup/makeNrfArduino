@@ -180,7 +180,9 @@ for label, make_args in (("Build", ""),
 launch_server = {"servertype": "jlink"}
 if args.dbg_int != "jlink" or args.segger_tool != "nrfjprog":
     tools_dir = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
-    interface = f"{tools_dir}/jlink_swd.cfg" if args.dbg_int == "jlink" else f"interface/{args.dbg_int}.cfg"
+    # J-Link and CMSIS-DAP need SWD selected, which is done in config files of their own
+    swd_files = {"jlink": "jlink_swd.cfg", "cmsis-dap": "cmsis_dap_swd.cfg"}
+    interface = f"{tools_dir}/{swd_files[args.dbg_int]}" if args.dbg_int in swd_files else f"interface/{args.dbg_int}.cfg"
     launch_server = {"servertype": "openocd", "configFiles": [interface, "target/nrf52.cfg"]}
     openocd_path = shutil.which("openocd")
     if openocd_path:

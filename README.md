@@ -98,9 +98,11 @@ anrfmake help                     # Show all commands and parameters
 
 `BOARD` is the name of a variant directory. All variants of the Adafruit BSP are available together with the ones in the `variants` directory here. Additional directories can be specified with `VARIANT_DIR`. `anrfmake list_boards` shows the names.
 
-The variants here are `pca10040`, `pca10059` (nRF52840 dongle), `challenger_840` and `xiao_nrf52840_sense`. Boards with the nRF52833 chip are not supported.
+The variants here are `pca10040`, `pca10059` (nRF52840 dongle), `challenger_840`, `xiao_nrf52840_sense` and `xm122` (Acconeer radar module). Boards with the nRF52833 chip are not supported.
 
 A variant directory contains `variant.h` and `variant.cpp`, and optionally a `config.mk` with board specific settings, such as chip type, softdevice version, linker script and USB identity (`USB_VID`, `USB_PID`, `USB_MANUFACTURER`, `USB_PRODUCT`). See `variants/xiao_nrf52840_sense` for a board which uses softdevice S140 7.3.0.
+
+A board without the Adafruit bootloader sets `NO_BOOTLOADER = 1`. It only gets the softdevice and the sketch and is flashed via SWD, so the serial, UF2 and Bluetooth uploads are not available. `xm122` is such a board. It has no USB either, so `Serial` is the uart there, which is `Serial1` on other nRF52840 boards.
 
 Settings can be given on the command line, in a file named `config.mk` in the sketch directory, or in a top-level `Makefile` which includes makeNrfArduino:
 
@@ -158,7 +160,7 @@ All but `ble_uart` and `blink` are ports of the easy_nrf52 examples with the sam
 
 ## Via SWD
 
-Segger J-Link (including the Nordic development kits) and STLink probes are supported. Select with `PROG_HW=segger` or `PROG_HW=stlink`. The default is `segger` for the Nordic kits and `stlink` for other boards.
+Segger J-Link (including the Nordic development kits), ST-Link and CMSIS-DAP probes (e.g. a Raspberry Pi Pico with the debugprobe firmware) are supported. Select with `PROBE=jlink`, `PROBE=stlink` or `PROBE=dap`. The default is `jlink` for the Nordic kits and `stlink` for other boards.
 
 ```bash
 anrfmake flash_all      # Erase everything, flash softdevice, bootloader and sketch
@@ -170,7 +172,9 @@ anrfmake reset
 
 The softdevice and bootloader come from the bootloader images which `install` downloads, see [Bootloader](#bootloader). A variant directory can supply its own bootloader hex file, and sets `BL_BOARD` in its `config.mk` when the board has another name in the bootloader repository.
 
-When several probes are connected, use `SEGGER_SNR` or `STLINK_SNR`. List them with `list_segger` and `list_stlink`.
+When several probes of a kind are connected, give the serial number with `JLINK_SNR`, `STLINK_SNR` or `DAP_SNR`. A serial number also selects that kind of probe, so `PROBE` is not needed with it. `anrfmake list_probes` shows kind, serial number and name of all connected probes.
+
+ST-Link and CMSIS-DAP probes are handled with openocd. On Linux a CMSIS-DAP probe needs the udev rules of openocd to be accessible.
 
 For the nRF52840 dongle (`pca10059`) the `REGOUT0` setting is kept at 3.3V at erase and flash, to avoid losing contact with the device.
 
@@ -281,6 +285,7 @@ The `.vscode` directory is searched for upwards from the sketch directory and is
 |---|---|
 | `preproc SRC_FILE=file` | Show the source file after the compiler preprocessor |
 | `list_boards` | Show the names of the available boards |
+| `list_probes` | Show kind, serial number and name of the connected probes |
 | `list_files` | Show used source files, include directories and defines. `LIST_ALL=1` includes the BSP |
 | `rebuild` | Clean and build |
 

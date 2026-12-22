@@ -44,6 +44,7 @@ do_flash = $(SUB_MAKE) FLASH_FILE=$1 flash_file
 do_flash_ada = $(SUB_MAKE) FLASH_FILE=$1 flash_file_ada
 HEX_TOOL = $(PYTHON) $(TOOLS_DIR)/hex_tool.py
 check_file = if [ ! -f  "$1" ]; then echo $2 && exit 1; fi;
+check_bootloader = $(if $(NO_BOOTLOADER),@echo "The board $(BOARD) has no bootloader. Use the SWD targets" && exit 1,)
 check_port = if [ ! "$1" ]; then echo No $2 port defined or available && exit 1; fi;
 calc = $(shell printf "0x%0X" $$(($1)))
 do_crop_hex = $(SUB_MAKE) crop_hex CROP_SRC=$1 CROP_DST=$2 CROP_START=$(call calc,$3) CROP_END=$(call calc,$4)
@@ -92,7 +93,7 @@ endif
 # Main sketch
 SKETCH ?= $(firstword $(wildcard *.ino))
 # Commands which do not need a sketch can be used anywhere
-NO_SKETCH_GOALS = help list_boards list_segger list_stlink
+NO_SKETCH_GOALS = help list_boards list_probes list_segger list_stlink
 ifeq ($(SKETCH),)
   ifneq ($(MAKECMDGOALS),)
     ifeq ($(filter-out $(NO_SKETCH_GOALS),$(MAKECMDGOALS)),)
@@ -111,6 +112,11 @@ SKETCH := $(realpath $(SKETCH))
 # Sketch specific settings
 ifneq ($(realpath $(dir $(SKETCH))),$(realpath .))
   -include $(dir $(SKETCH))$(CONFIG_NAME)
+endif
+
+# PROG_HW is the earlier name of PROBE and works in the same way. Handled here to have precedence over the board settings
+ifdef PROG_HW
+  PROBE ?= $(PROG_HW)
 endif
 
 # Board (variant)
@@ -245,7 +251,7 @@ ifeq ($(IGNORE_STATE),)
   STATE_LOG := $(BUILD_DIR)/state.txt
   STATE_INF := $(sort $(CMD_DEFINES)) $(SRC_GIT_VERSION) $(NRF_VERSION)
   # Ignore variables that don't affect the build result
-  STATE_INF := $(filter-out MONITOR_PORT=% UPLOAD_PORT=% DFU_ADDR=% VERBOSE=% PROG_HW=% SEGGER_SNR=% STLINK_SNR=% VS_CODE_DIR=% VS_CODE_LAUNCH=%,$(STATE_INF))
+  STATE_INF := $(filter-out MONITOR_PORT=% UPLOAD_PORT=% DFU_ADDR=% VERBOSE=% PROBE=% PROG_HW=% JLINK_SNR=% SEGGER_SNR=% STLINK_SNR=% DAP_SNR=% VS_CODE_DIR=% VS_CODE_LAUNCH=%,$(STATE_INF))
   PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(strip $(file <$(STATE_LOG))),-)
   ifeq ($(PREV_STATE_INF),-)
     # First build in this directory
@@ -485,6 +491,10 @@ UICR_ADDR = 0x10001000
 UICR_SIZE = 0x400
 MAC_ADDR  = 0x100000A4
 BOOTLOADER_FILE ?= $(wildcard $(BOARD_DIR)/*bootloader*.hex)
+# A board without bootloader (NO_BOOTLOADER=1) only gets softdevice and sketch, and is flashed via SWD only
+ifdef NO_BOOTLOADER
+  NO_BOOTLOADER_SETTINGS = 1
+endif
 ifeq ($(BOARD),pca10059)
   # Make sure that REGOUT0 is always kept at 3.3V (5), default is 1.8 V (7).
   # If not set the dongle can no longer be accessed until this value has been set back
@@ -492,23 +502,31 @@ ifeq ($(BOARD),pca10059)
   REGOUT0_VAL ?= 0xFFFFFFFD
 endif
 
-# Used hardware interface, segger (J-Link) or stlink
-PROG_HW ?= $(if $(findstring pca100,$(BOARD)),segger,stlink)
-ifeq ($(PROG_HW),segger)
+# Programming probe: jlink (Segger J-Link), stlink or dap (CMSIS-DAP)
+# A given serial number also selects the kind of probe. SEGGER_SNR is the earlier name of JLINK_SNR
+JLINK_SNR ?= $(SEGGER_SNR)
+PROBE ?= $(if $(PROG_HW),$(PROG_HW),$(if $(findstring pca100,$(BOARD)),jlink,stlink))
+SNR_PROBE = $(if $(DAP_SNR),dap,$(if $(JLINK_SNR),jlink,$(if $(STLINK_SNR),stlink,)))
+PROBE_KIND := $(if $(filter command,$(firstword $(origin PROBE))),$(PROBE),$(or $(SNR_PROBE),$(PROBE)))
+PROBE_KIND := $(subst cmsis-dap,dap,$(subst segger,jlink,$(PROBE_KIND)))
+ifeq ($(PROBE_KIND),jlink)
   OOCD_CFG = jlink
-  OOCD_PARAMS = -c "transport select swd" $(if $(SEGGER_SNR),-c "adapter serial $(SEGGER_SNR)",)
+  OOCD_PARAMS = -c "transport select swd" $(if $(JLINK_SNR),-c "adapter serial $(JLINK_SNR)",)
   # nrfjprog is used when it is installed, otherwise openocd
   ifndef SEGGER_TOOL
     SEGGER_TOOL := $(if $(shell which nrfjprog 2>/dev/null),nrfjprog,openocd)
   endif
-else ifeq ($(PROG_HW),stlink)
+else ifeq ($(PROBE_KIND),stlink)
   OOCD_CFG = stlink
   OOCD_PARAMS = $(if $(STLINK_SNR),-c "adapter serial $(STLINK_SNR)",)
+else ifeq ($(PROBE_KIND),dap)
+  OOCD_CFG = cmsis-dap
+  OOCD_PARAMS = -c "transport select swd" $(if $(DAP_SNR),-c "adapter serial $(DAP_SNR)",)
 else
-  $(error Unknown programmer: $(PROG_HW). Use segger or stlink)
+  $(error Unknown probe: $(PROBE_KIND). Use PROBE=jlink, stlink or dap)
 endif
 
-# Openocd is used for stlink, for gdb and for dumping flash
+# Openocd is used for stlink and CMSIS-DAP, for gdb and for dumping flash
 OOCD_COM = openocd -f interface/$(OOCD_CFG).cfg $(OOCD_PARAMS) -f target/nrf52.cfg
 OOCD_LOG = $(TMP_DIR)/$(ENV_NAME)_openocd.log
 OOCD_PID = $(TMP_DIR)/$(ENV_NAME)_openocd.pid
@@ -525,8 +543,8 @@ RTT_SEARCH ?= 0x20000000 $(RAM_SIZE)
 RTT_SERVER = $(OOCD_COM) -c "init; rtt setup $(RTT_SEARCH) \"SEGGER RTT\"; rtt start; rtt server start $(RTT_PORT) 0"
 RTT_COM ?= $(PYTHON) $(TOOLS_DIR)/rtt_monitor.py --port $(RTT_PORT) --server '$(RTT_SERVER)'
 
-ifeq ($(PROG_HW)_$(SEGGER_TOOL),segger_nrfjprog)
-  NRFJPROG = nrfjprog -f nrf52 -q $(if $(SEGGER_SNR),--snr $(SEGGER_SNR),)
+ifeq ($(PROBE_KIND)_$(SEGGER_TOOL),jlink_nrfjprog)
+  NRFJPROG = nrfjprog -f nrf52 -q $(if $(JLINK_SNR),--snr $(JLINK_SNR),)
   FLASH_PROG = $(NRFJPROG) --sectorerase --program $1 --verify --reset
   define FLASH_ERASE
     $(NRFJPROG) --eraseall
@@ -535,7 +553,7 @@ ifeq ($(PROG_HW)_$(SEGGER_TOOL),segger_nrfjprog)
   READ_UICR = $(NRFJPROG) --memrd $(UICR_ADDR) --n $(UICR_SIZE)
   READ_MAC = $(NRFJPROG) --memrd $(MAC_ADDR) --n 8
   RESET_COM = $(NRFJPROG) --reset
-  RTT_COM = $(PYTHON) $(TOOLS_DIR)/rtt_monitor.py $(if $(SEGGER_SNR),--snr $(SEGGER_SNR),)
+  RTT_COM = $(PYTHON) $(TOOLS_DIR)/rtt_monitor.py $(if $(JLINK_SNR),--snr $(JLINK_SNR),)
 endif
 
 flash_file:
@@ -561,7 +579,7 @@ OTHER_LAST_FLASH = $(if $(OTHER_BUILD_DIR),$(OTHER_BUILD_DIR)/last_flash,)
 # Settings and application are flashed in one operation. Two resets in quick succession
 # can be taken as a double reset by the bootloader, which then stays in DFU mode
 APP_FLASH_HEX = $(BUILD_DIR)/$(MAIN_NAME)_flash.hex
-flash_app: $(BOOTLOADER_SETTINGS_FILE)
+flash_app: $(if $(NO_BOOTLOADER_SETTINGS),,$(BOOTLOADER_SETTINGS_FILE))
 ifndef NO_BOOTLOADER_SETTINGS
 	$(HEX_TOOL) merge $(APP_FLASH_HEX) $(BOOTLOADER_SETTINGS_FILE) $(MAIN_HEX)
 	$(call do_flash,$(APP_FLASH_HEX))
@@ -585,7 +603,9 @@ flash_if_needed build_flash:
 flash_sys: $(SD_HEX)
 	$(SUB_MAKE) erase_flash
 	$(SUB_MAKE) flash_softdevice
+ifndef NO_BOOTLOADER
 	$(SUB_MAKE) flash_bootloader
+endif
 
 flash_softdevice: $(SD_HEX)
 ifndef SD_FILE
@@ -602,6 +622,7 @@ endif
 	$(call do_flash,$(MBR_FILE))
 
 flash_bootloader: $(SD_HEX) $(BOOTLOADER_FILE)
+	$(check_bootloader)
 ifeq ($(BOOTLOADER_FILE),)
 	$(eval BOOTLOADER_FILE = $(BUILD_DIR)/bootloader.hex)
 	$(call do_crop_hex,$(SD_HEX),$(BOOTLOADER_FILE),$(FLASH_SIZE)/2,$(UICR_ADDR)+$(UICR_SIZE))
@@ -614,7 +635,7 @@ flash_all:
 
 # nrfjprog reads the complete flash. Openocd does not recognize all J-Link versions
 dump_flash: $(BUILD_DIR)
-ifeq ($(PROG_HW)_$(SEGGER_TOOL)_$(DUMP_ADDR)$(DUMP_SIZE),segger_nrfjprog_)
+ifeq ($(PROBE_KIND)_$(SEGGER_TOOL)_$(DUMP_ADDR)$(DUMP_SIZE),jlink_nrfjprog_)
 	echo "Saving flash to: \"$(FLASH_FILE)\" ..."
 	rm -f "$(FLASH_FILE)"
 	$(NRFJPROG) --readcode $(if $(NO_UICR),,--readuicr) "$(FLASH_FILE)"
@@ -653,6 +674,10 @@ BOARD_DIRS = $(wildcard $(addsuffix /*/variant.h,$(VARIANT_DIR) $(NRF_ROOT)/vari
 BOARD_LIST = $(sort $(filter-out $(UNSUPPORTED_BOARDS),$(notdir $(patsubst %/variant.h,%,$(BOARD_DIRS)))))
 list_boards:
 	@printf '%s\n' $(BOARD_LIST)
+
+# Show all connected probes
+list_probes:
+	$(PYTHON) $(TOOLS_DIR)/list_probes.py
 
 # Show connected Segger units
 list_segger:
@@ -718,6 +743,7 @@ DFU_TOUCH_TOOL ?= $(if $(NO_USB),,$(WINDOWS))
 DFU_ENTER ?= $(if $(NO_USB),--singlebank,$(if $(DFU_TOUCH_TOOL),,--touch 1200))
 # The device name is used for the port, a /dev/serial/by-id name can be another one in bootloader mode
 flash_file_ada: $(FLASH_FILE)
+	$(check_bootloader)
 	$(call check_port,$(UPLOAD_PORT),upload)
 	$(call check_file,$(FLASH_FILE),Flash zip file not found: $(FLASH_FILE))
 	$(eval FLASH_PORT := $(if $(WINDOWS),$(UPLOAD_PORT),$(shell readlink -f "$(UPLOAD_PORT)")))
@@ -746,6 +772,7 @@ run_ada:
 # The sketch must include the BLEDfu service unless the device is already in OTA DFU mode
 DFU_COM ?= $(PYTHON) $(TOOLS_DIR)/anrfdfu
 dfu:
+	$(check_bootloader)
 ifeq ($(DFU_ADDR),)
 	@echo "== Error: DFU_ADDR (device mac address) not specified"
 	exit 1
@@ -755,9 +782,13 @@ endif
 
 # Make one flash hex file with softdevice, bootloader and application
 ALL_HEX_FILE ?= $(MAIN_NAME)_$(BOARD)_all_$(firstword $(SRC_GIT_VERSION)).hex
-hex_all: $(MAIN_HEX) $(BOOTLOADER_SETTINGS_FILE) $(SD_HEX) $(BOOTLOADER_FILE)
+hex_all: $(MAIN_HEX) $(if $(NO_BOOTLOADER),,$(BOOTLOADER_SETTINGS_FILE)) $(SD_HEX) $(BOOTLOADER_FILE)
 	echo "Creating combined flash file: \"$(ALL_HEX_FILE)\"..."
-ifneq ($(BOOTLOADER_FILE),)
+ifdef NO_BOOTLOADER
+	$(eval SD_FILE = $(BUILD_DIR)/softdevice.hex)
+	$(call do_crop_hex,$(SD_HEX),$(SD_FILE),0,$(FLASH_SIZE)/2)
+	$(HEX_TOOL) merge $(ALL_HEX_FILE) $(SD_FILE) $(MAIN_HEX)
+else ifneq ($(BOOTLOADER_FILE),)
 	$(eval SD_FILE = $(BUILD_DIR)/softdevice.hex)
 	$(call do_crop_hex,$(SD_HEX),$(SD_FILE),0,$(FLASH_SIZE)/2)
 	$(HEX_TOOL) merge $(ALL_HEX_FILE) $(SD_FILE) $(MAIN_HEX) $(BOOTLOADER_FILE) $(BOOTLOADER_SETTINGS_FILE)
@@ -829,6 +860,7 @@ The following targets are available:
   preproc              Run compiler preprocessor on source file
                          specified via SRC_FILE
   list_boards          List the names of the available boards
+  list_probes          List kind, serial number and name of all connected probes
   list_segger          List serial number of all connected Segger interfaces
   list_stlink          List serial number of all connected stlink interfaces
   show_uicr            Show changed UICR registers
@@ -855,10 +887,11 @@ For more detailed information check the makefile
   MONITOR_SPEED        Serial monitor baud rate. Default: '$(MONITOR_SPEED)'
   FLASH_FILE           File name for dump and restore flash operations
                          Default: '$(FLASH_FILE)'
-  PROG_HW              Flashing and debug hardware interface, segger or stlink
-                         Default: '$(PROG_HW)'
-  SEGGER_SNR           Required when several Segger units are present
-  STLINK_SNR           Required when several stlink units are present
+  PROBE                Flashing and debug probe: jlink, stlink or dap (CMSIS-DAP)
+                         Default: '$(PROBE_KIND)'
+  JLINK_SNR            Serial number, required when several J-Link units are present
+  STLINK_SNR           Serial number, required when several stlink units are present
+  DAP_SNR              Serial number, required when several CMSIS-DAP units are present
   VERBOSE              Set to 1 to get full printout of the build
   BUILD_THREADS        Number of parallel build threads
                          Default: Maximum possible, based on number of CPUs
@@ -875,7 +908,7 @@ help:
 .PHONY: default build rebuild clean preproc uf2 flash_uf2 crop_hex help FORCE \
         flash flash_app flash_file flash_if_needed build_flash flash_all flash_sys flash_softdevice flash_mbr flash_bootloader \
         flash_ada flash_file_ada flash_sys_ada run run_ada dfu hex_all dump_flash erase_flash reset \
-        show_uicr show_mac list_segger list_stlink start_gdb_server stop_gdb_server gdb \
+        show_uicr show_mac list_probes list_segger list_stlink start_gdb_server stop_gdb_server gdb \
         monitor rtt_monitor vscode list_files list_lib list_boards
 
 # Other build options

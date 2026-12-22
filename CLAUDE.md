@@ -54,6 +54,8 @@ Tested on a Windows 11 PC: installation, builds, USB and Bluetooth flashing, ST-
 
 ## Working with hardware
 
+- `PROBE` is `jlink`, `stlink` or `dap`; the makefile works with the normalized `PROBE_KIND`, as a `PROBE` given on the command line can't be changed. `PROG_HW` and `SEGGER_SNR` are the earlier names and must keep working.
+- A board with `NO_BOOTLOADER = 1` (`xm122`) has no Adafruit bootloader: no bootloader settings, no serial, UF2 or Bluetooth upload. The BSP has no `Serial` for nRF52840 without USB, so the variant maps it to `Serial1`.
 - Openocd 0.12.0 on Linux does not find every J-Link (not the one on the pca10040 here, USB id 1366:1025). `nrfjprog` does, so the J-Link targets use it when it is installed.
 - Before a board is erased or reflashed via SWD, save its content with `dump_flash` unless the user has said that it is not needed. Restore with `erase_flash` followed by `flash_file`.
 - With more than one board on USB, always give `UPLOAD_PORT=/dev/serial/by-id/...`. The default is the most recently connected port. The makefile resolves the name to the device before the upload, as a board can have another USB name in bootloader mode.
